@@ -5,7 +5,7 @@
 #include "fts_sql_assets.hpp"
 #include "fts_sql_template.hpp"
 
-namespace duckdb {
+namespace duckdb_fts {
 
 static constexpr int64_t FTS_INDEX_FORMAT_VERSION = 4;
 static constexpr int64_t FTS_ANALYZER_VERSION = 1;
@@ -409,4 +409,4 @@ string FTSIndexBuilder::CreateStructuredQueryMacros(const FTSTableName &qname) {
   return StructuredLayeredSearchMacroScript(qname);
 }
 
-} // namespace duckdb
+} // namespace duckdb_fts

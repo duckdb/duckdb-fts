@@ -2,7 +2,7 @@
 
 #include "fts_common.hpp"
 
-namespace duckdb {
+namespace duckdb_fts {
 
 enum class FTSStopwordsMode : uint8_t { NONE, ENGLISH, TABLE };
 
@@ -30,4 +30,4 @@ public:
   static string CreateStructuredQueryMacros(const FTSTableName &qname);
 };
 
-} // namespace duckdb
+} // namespace duckdb_fts

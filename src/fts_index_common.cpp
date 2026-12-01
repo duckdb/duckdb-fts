@@ -2,7 +2,7 @@
 
 #include "fts_sql_assets.hpp"
 
-namespace duckdb {
+namespace duckdb_fts {
 
 string GetFTSSchemaName(const FTSTableName &qname) {
   return Format("fts_%s_%s", qname.Schema(), qname.Name());
@@ -241,4 +241,4 @@ string StatsFieldAggregateList(idx_t field_count, const string &aggregate,
   return "list_value(" + Join(field_lengths, ", ") + ")";
 }
 
-} // namespace duckdb
+} // namespace duckdb_fts

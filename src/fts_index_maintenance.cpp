@@ -4,7 +4,7 @@
 #include "fts_sql_assets.hpp"
 #include "fts_sql_template.hpp"
 
-namespace duckdb {
+namespace duckdb_fts {
 
 // One group of maintenance triggers. An insert phase indexes the documents in
 // `rows` and a delete phase removes them from the index. INSERT and DELETE
@@ -521,4 +521,4 @@ string FTSIndexMaintenance::Create(const FTSTableName &qname,
   return result;
 }
 
-} // namespace duckdb
+} // namespace duckdb_fts

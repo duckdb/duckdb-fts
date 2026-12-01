@@ -13,7 +13,7 @@
 
 #include <string_view>
 
-namespace duckdb {
+namespace duckdb_fts {
 
 //! Reads the rows of an argument vector of primitive type T, whatever its
 //! layout
@@ -85,4 +85,4 @@ inline void FTSSetSizeAllValid(cxx::Vector &vector, idx_t count) {
   vector.GetValidityMutable().SetAllValid(count);
 }
 
-} // namespace duckdb
+} // namespace duckdb_fts

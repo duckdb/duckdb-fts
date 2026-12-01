@@ -5,7 +5,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace duckdb {
+namespace duckdb_fts {
 
 SQLTemplateArgument::SQLTemplateArgument(string sql_p)
     : sql(std::move(sql_p)) {}
@@ -120,4 +120,4 @@ string RenderSQLTemplate(const SQLTemplateAsset &asset,
   return result;
 }
 
-} // namespace duckdb
+} // namespace duckdb_fts

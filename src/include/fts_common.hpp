@@ -22,7 +22,11 @@
 #include <utility>
 #include <vector>
 
-namespace duckdb {
+namespace duckdb_fts {
+
+namespace cxx = ::duckdb::cxx;
+// the C functions of utf8proc live in duckdb
+using namespace ::duckdb;
 
 using cxx::idx_t;
 using std::string;
@@ -267,4 +271,4 @@ private:
   string name;
 };
 
-} // namespace duckdb
+} // namespace duckdb_fts

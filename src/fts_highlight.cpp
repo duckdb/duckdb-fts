@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace duckdb {
+namespace duckdb_fts {
 
 namespace {
 
@@ -142,4 +142,4 @@ void RegisterFTSRenderHighlight(cxx::Extension &extension,
   extension.Register(function);
 }
 
-} // namespace duckdb
+} // namespace duckdb_fts

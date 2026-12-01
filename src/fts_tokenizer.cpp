@@ -11,7 +11,7 @@
 #include <memory>
 #include <type_traits>
 
-namespace duckdb {
+namespace duckdb_fts {
 
 int32_t Utf8Proc::CodepointToLower(int32_t codepoint) {
   return utf8proc_tolower(codepoint);
@@ -415,4 +415,4 @@ void RegisterFTSTokenize(cxx::Extension &extension, cxx::Factory &factory) {
   RegisterTokenize<true>(extension, factory);
 }
 
-} // namespace duckdb
+} // namespace duckdb_fts

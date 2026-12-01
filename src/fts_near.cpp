@@ -2,7 +2,7 @@
 
 #include "fts_vector.hpp"
 
-namespace duckdb {
+namespace duckdb_fts {
 
 // Positions arrive unordered with the term id of each posting; the result is
 // the smallest per-term count of positions within width of a match end.
@@ -148,4 +148,4 @@ void RegisterFTSNearTf(cxx::Extension &extension, cxx::Factory &factory) {
   extension.Register(function);
 }
 
-} // namespace duckdb
+} // namespace duckdb_fts

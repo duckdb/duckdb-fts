@@ -4,7 +4,7 @@
 
 #include "re2/re2.h"
 
-namespace duckdb {
+namespace duckdb_fts {
 
 struct PatternToken {
   string literal;
@@ -409,4 +409,4 @@ void RegisterFTSAnalyzePattern(cxx::Extension &extension,
   extension.Register(function);
 }
 
-} // namespace duckdb
+} // namespace duckdb_fts

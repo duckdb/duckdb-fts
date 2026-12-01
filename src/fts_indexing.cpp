@@ -5,7 +5,7 @@
 
 #include <cstdlib>
 
-namespace duckdb {
+namespace duckdb_fts {
 
 namespace {
 
@@ -527,4 +527,4 @@ void FTSIndexing::Register(cxx::Extension &extension, cxx::Factory &factory) {
   extension.Register(macros_function);
 }
 
-} // namespace duckdb
+} // namespace duckdb_fts

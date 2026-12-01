@@ -12,7 +12,7 @@
 #include "fts_vector.hpp"
 #include "libstemmer.h"
 
-namespace duckdb {
+namespace duckdb_fts {
 
 static void
 OpenSearchStandardTokenizeFunction(cxx::ScalarFunction::ExecInput &input) {
@@ -138,11 +138,11 @@ void RegisterFTSScalarFunctions(cxx::Extension &extension,
   RegisterFTSNearTf(extension, factory);
 }
 
-} // namespace duckdb
+} // namespace duckdb_fts
 
 DUCKDB_CPP_EXTENSION_ENTRYPOINT(duckdb::cxx::Extension &extension,
                                 duckdb::cxx::Context &context) {
   auto &factory = context.GetFactory();
-  duckdb::RegisterFTSScalarFunctions(extension, factory);
-  duckdb::FTSIndexing::Register(extension, factory);
+  duckdb_fts::RegisterFTSScalarFunctions(extension, factory);
+  duckdb_fts::FTSIndexing::Register(extension, factory);
 }

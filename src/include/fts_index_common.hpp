@@ -3,7 +3,7 @@
 #include "fts_common.hpp"
 #include "fts_sql_template.hpp"
 
-namespace duckdb {
+namespace duckdb_fts {
 
 struct FTSAnalyzerConfig {
   string stemmer = "none";
@@ -66,4 +66,4 @@ string ZeroFieldLengthList(idx_t field_count, const string &type);
 string StatsFieldAggregateList(idx_t field_count, const string &aggregate,
                                const string &fallback, const string &type);
 
-} // namespace duckdb
+} // namespace duckdb_fts

@@ -4,7 +4,7 @@
 
 #include "fts_index_common.hpp"
 
-namespace duckdb {
+namespace duckdb_fts {
 
 struct FTSIndexMaintenanceConfig {
   FTSAnalyzerConfig analyzer;
@@ -20,4 +20,4 @@ public:
                        const FTSIndexMaintenanceConfig &config);
 };
 
-} // namespace duckdb
+} // namespace duckdb_fts
