@@ -54,34 +54,38 @@ OpenSearchStandardTokenizeFunction(cxx::ScalarFunction::ExecInput &input) {
   auto child = result.GetChild(0);
   child.SetSize(tokens.size());
   child.GetValidityMutable().SetAllValid(tokens.size());
+  auto heap = child.GetHeap();
+  auto child_data = child.GetDataMutable<cxx::varchar_t>();
   for (idx_t i = 0; i < tokens.size(); i++) {
-    child.AssignStringUnsafe(i,
-                             std::string_view(tokens[i].data, tokens[i].size));
+    child_data[i] =
+        heap.AddStringUnsafe(std::string_view(tokens[i].data, tokens[i].size));
   }
 }
 
-static void StemFunction(cxx::ScalarFunction::ExecInput &input) {
-  auto count = input.GetRowCount();
-  FTSInput<cxx::varchar_t> inputs(input.GetArg(0));
-  FTSInput<cxx::varchar_t> stemmers(input.GetArg(1));
+namespace {
 
-  auto result = input.GetResult();
-  result.SetSize(count);
-  FTSNulls nulls(result, count);
-  for (idx_t i = 0; i < count; i++) {
-    if (!inputs.IsValid(i) || !stemmers.IsValid(i)) {
-      result.AssignString(i, "");
-      nulls.SetNull(i);
-      continue;
+//! The stemmer of the last row, which is the one of every row in practice
+struct CachedStemmer {
+  CachedStemmer() = default;
+  CachedStemmer(const CachedStemmer &) = delete;
+  CachedStemmer &operator=(const CachedStemmer &) = delete;
+  ~CachedStemmer() {
+    if (stemmer) {
+      sb_stemmer_delete(stemmer);
     }
-    auto value = inputs.Get(i);
-    auto stemmer = string(stemmers.Get(i).view());
-    if (stemmer == "none") {
-      result.AssignString(i, value.view());
-      continue;
+  }
+
+  struct sb_stemmer *Get(std::string_view language) {
+    if (stemmer && name == language) {
+      return stemmer;
     }
-    struct sb_stemmer *s = sb_stemmer_new(stemmer.c_str(), "UTF_8");
-    if (s == nullptr) {
+    if (stemmer) {
+      sb_stemmer_delete(stemmer);
+      stemmer = nullptr;
+    }
+    name = string(language);
+    stemmer = sb_stemmer_new(name.c_str(), "UTF_8");
+    if (stemmer == nullptr) {
       const char **stemmers_list = sb_stemmer_list();
       size_t n_stemmers = 0;
       while (stemmers_list[n_stemmers] != nullptr) {
@@ -90,21 +94,49 @@ static void StemFunction(cxx::ScalarFunction::ExecInput &input) {
       Throw<InvalidInputException>(
           "Unrecognized stemmer '%s'. Supported stemmers are: ['%s'], or use "
           "'none' for no stemming",
-          stemmer, Join(stemmers_list, n_stemmers, "', '", [](const char *st) {
+          name, Join(stemmers_list, n_stemmers, "', '", [](const char *st) {
             return string(st);
           }));
     }
-    auto output_data = reinterpret_cast<const char *>(sb_stemmer_stem(
-        s, reinterpret_cast<const sb_symbol *>(value.data()), value.size()));
-    auto output_size = sb_stemmer_length(s);
-    try {
-      result.AssignString(
-          i, std::string_view(output_data, static_cast<size_t>(output_size)));
-    } catch (...) {
-      sb_stemmer_delete(s);
-      throw;
+    return stemmer;
+  }
+
+  struct sb_stemmer *stemmer = nullptr;
+  string name;
+};
+
+} // namespace
+
+static void StemFunction(cxx::ScalarFunction::ExecInput &input) {
+  auto count = input.GetRowCount();
+  FTSInput<cxx::varchar_t> inputs(input.GetArg(0));
+  FTSInput<cxx::varchar_t> stemmers(input.GetArg(1));
+
+  auto result = input.GetResult();
+  result.SetSize(count);
+  auto heap = result.GetHeap();
+  auto result_data = result.GetDataMutable<cxx::varchar_t>();
+  FTSNulls nulls(result, count);
+  CachedStemmer cached;
+  for (idx_t i = 0; i < count; i++) {
+    if (!inputs.IsValid(i) || !stemmers.IsValid(i)) {
+      result_data[i] = cxx::varchar_t();
+      nulls.SetNull(i);
+      continue;
     }
-    sb_stemmer_delete(s);
+    const auto &value = inputs.Get(i);
+    auto language = stemmers.Get(i).view();
+    if (language == "none") {
+      result_data[i] = heap.AddStringUnsafe(value.view());
+      continue;
+    }
+    auto stemmer = cached.Get(language);
+    auto output_data = reinterpret_cast<const char *>(sb_stemmer_stem(
+        stemmer, reinterpret_cast<const sb_symbol *>(value.data()),
+        value.size()));
+    auto output_size = sb_stemmer_length(stemmer);
+    result_data[i] = heap.AddString(
+        std::string_view(output_data, static_cast<size_t>(output_size)));
   }
 }
 

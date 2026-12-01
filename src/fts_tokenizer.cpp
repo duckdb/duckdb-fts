@@ -7,7 +7,6 @@
 #include "utf8proc.hpp"
 
 #include <cassert>
-#include <deque>
 #include <memory>
 #include <type_traits>
 
@@ -290,10 +289,10 @@ static MappedToken MapSpan(const NormalizedText &normalized, TokenSpan span) {
 
 //! The tokens of the rows of a chunk, which all point into `texts`
 struct TokenizedRows {
-  std::deque<string> texts;
+  vector<string> texts;
   vector<TokenSpan> spans;
   vector<MappedToken> mapped;
-  vector<const string *> owners;
+  vector<uint32_t> owners;
 };
 
 } // namespace
@@ -322,14 +321,12 @@ static void TokenizeFunction(cxx::ScalarFunction::ExecInput &input) {
       is_null[i] = true;
       continue;
     }
-    auto input_value = inputs.Get(i);
-    // One owned copy of the normalized text; tokens reference its substrings
-    rows.texts.emplace_back();
+    const auto &input_value = inputs.Get(i);
     auto normalized =
         NormalizeWithMap<WITH_OFFSETS>(input_value.data(), input_value.size(),
                                        strip_flags.Get(i), lower_flags.Get(i));
-    rows.texts.back() = normalized.text;
-    auto owner = &rows.texts.back();
+    // Tokens are substrings of the normalized text, which rows owns
+    auto owner = UnsafeNumericCast<uint32_t>(rows.texts.size());
     auto emit = [&](idx_t start, idx_t size) {
       TokenSpan span{UnsafeNumericCast<uint32_t>(start),
                      UnsafeNumericCast<uint32_t>(size)};
@@ -339,13 +336,14 @@ static void TokenizeFunction(cxx::ScalarFunction::ExecInput &input) {
         rows.mapped.push_back(MapSpan(normalized, span));
       }
     };
-    if (string(tokenizers.Get(i).view()) == "opensearch_standard") {
+    if (tokenizers.Get(i).view() == "opensearch_standard") {
       ScanOpenSearchStandardTokens(normalized.text.data(),
                                    normalized.text.size(), emit);
     } else {
       auto delimiter = "(" + string(ignores.Get(i).view()) + ")|\\s+";
       SplitRegexWithSpans(normalized.text, cached_regex.Get(delimiter), emit);
     }
+    rows.texts.push_back(std::move(normalized.text));
     entries[i].length = rows.spans.size() - entries[i].offset;
   }
 
@@ -376,10 +374,12 @@ static void TokenizeFunction(cxx::ScalarFunction::ExecInput &input) {
     child.GetChild(0).GetValidityMutable().SetAllValid(rows.spans.size());
   }
   auto raw_terms = WITH_OFFSETS ? child.GetChild(0) : result.GetChild(0);
+  auto heap = raw_terms.GetHeap();
+  auto raw_data = raw_terms.GetDataMutable<cxx::varchar_t>();
   for (idx_t j = 0; j < rows.spans.size(); j++) {
-    raw_terms.AssignStringUnsafe(
-        j, std::string_view(rows.owners[j]->data() + rows.spans[j].norm_start,
-                            rows.spans[j].norm_size));
+    raw_data[j] = heap.AddStringUnsafe(std::string_view(
+        rows.texts[rows.owners[j]].data() + rows.spans[j].norm_start,
+        rows.spans[j].norm_size));
   }
 }
 
