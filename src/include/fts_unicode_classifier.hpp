@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace duckdb {
+namespace duckdb_fts {
 
 enum class FTSUnicodeScript : uint8_t {
   OTHER = 0,
@@ -26,4 +26,4 @@ public:
   static FTSUnicodeProperties Classify(int32_t codepoint);
 };
 
-} // namespace duckdb
+} // namespace duckdb_fts

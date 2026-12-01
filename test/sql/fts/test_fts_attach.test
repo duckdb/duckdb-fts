@@ -11,7 +11,7 @@ require skip_reload
 require no_alternative_verify
 
 statement ok
-ATTACH '__TEST_DIR__/tester.db' as search_con
+ATTACH '{TEST_DIR}/tester.db' as search_con
 
 statement ok
 CREATE TABLE search_con.main.my_table AS SELECT 1 AS CustomerId, 'hans' as CustomerName
@@ -31,7 +31,7 @@ statement ok
 DETACH search_con
 
 # test reopened #8141
-load __TEST_DIR__/index.db
+load {TEST_DIR}/index.db
 
 statement ok
 CREATE TABLE data AS SELECT 0 __index, 0 id, 'lorem ipsum' nl, NULL code;
@@ -56,7 +56,7 @@ DETACH "index";
 
 # now attach again
 statement ok
-ATTACH '__TEST_DIR__/index.db' AS db;
+ATTACH '{TEST_DIR}/index.db' AS db;
 
 statement ok
 USE db;

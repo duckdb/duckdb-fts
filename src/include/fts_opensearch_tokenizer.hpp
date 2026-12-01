@@ -1,9 +1,9 @@
 #pragma once
 
+#include "fts_common.hpp"
 #include "fts_unicode_classifier.hpp"
-#include "utf8proc_wrapper.hpp"
 
-namespace duckdb {
+namespace duckdb_fts {
 
 inline bool IsOpenSearchStandardSingleTokenScript(FTSUnicodeScript script) {
   return script == FTSUnicodeScript::HAN ||
@@ -117,4 +117,4 @@ void ScanOpenSearchStandardTokens(const char *input_data, idx_t input_size,
   flush_token();
 }
 
-} // namespace duckdb
+} // namespace duckdb_fts

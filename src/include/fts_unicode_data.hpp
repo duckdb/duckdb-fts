@@ -6,7 +6,7 @@
 
 // clang-format off
 
-namespace duckdb {
+namespace duckdb_fts {
 
 struct FTSUnicodeRange {
   int32_t first;
@@ -1604,6 +1604,6 @@ static constexpr FTSUnicodeRange FTS_UNICODE_RANGES[] = {
     {0x0E0100, 0x0E01EF, 0x40},
 };
 
-} // namespace duckdb
+} // namespace duckdb_fts
 
 // clang-format on

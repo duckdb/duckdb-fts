@@ -1,9 +1,9 @@
 #include "fts_unicode_classifier.hpp"
 
-#include "duckdb/common/common.hpp"
+#include "fts_common.hpp"
 #include "fts_unicode_data.hpp"
 
-namespace duckdb {
+namespace duckdb_fts {
 
 static_assert(static_cast<uint8_t>(FTSUnicodeScript::HAN) ==
                   FTS_UNICODE_SCRIPT_HAN,
@@ -51,4 +51,4 @@ FTSUnicodeProperties FTSUnicodeClassifier::Classify(int32_t codepoint) {
           (properties & FTS_UNICODE_EMOJI) != 0};
 }
 
-} // namespace duckdb
+} // namespace duckdb_fts

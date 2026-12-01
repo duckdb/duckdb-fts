@@ -1,8 +1,8 @@
 #pragma once
 
-#include "duckdb/common/common.hpp"
+#include "fts_common.hpp"
 
-namespace duckdb {
+namespace duckdb_fts {
 
 struct SQLTemplateAsset {
   const char *source;
@@ -31,4 +31,4 @@ using SQLTemplateBinding = std::pair<string, SQLTemplateArgument>;
 string RenderSQLTemplate(const SQLTemplateAsset &asset,
                          const vector<SQLTemplateBinding> &bindings);
 
-} // namespace duckdb
+} // namespace duckdb_fts

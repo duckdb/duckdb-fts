@@ -50,8 +50,8 @@ endfunction()
 function(generate_fts_sql_assets output_directory)
   file(MAKE_DIRECTORY "${output_directory}")
 
-  set(header_content "#pragma once\n\n#include \"fts_sql_template.hpp\"\n\nnamespace duckdb {\nnamespace fts_sql {\n\n")
-  set(source_content "#include \"fts_sql_assets.hpp\"\n\nnamespace duckdb {\nnamespace fts_sql {\n\n")
+  set(header_content "#pragma once\n\n#include \"fts_sql_template.hpp\"\n\nnamespace duckdb_fts {\nnamespace fts_sql {\n\n")
+  set(source_content "#include \"fts_sql_assets.hpp\"\n\nnamespace duckdb_fts {\nnamespace fts_sql {\n\n")
 
   foreach(asset IN LISTS ARGN)
     string(REPLACE "|" ";" asset_parts "${asset}")
@@ -89,8 +89,8 @@ function(generate_fts_sql_assets output_directory)
            "    ${asset_literal}};\n\n")
   endforeach()
 
-  string(APPEND header_content "\n} // namespace fts_sql\n} // namespace duckdb\n")
-  string(APPEND source_content "} // namespace fts_sql\n} // namespace duckdb\n")
+  string(APPEND header_content "\n} // namespace fts_sql\n} // namespace duckdb_fts\n")
+  string(APPEND source_content "} // namespace fts_sql\n} // namespace duckdb_fts\n")
 
   set(header_path "${output_directory}/fts_sql_assets.hpp")
   set(source_path "${output_directory}/fts_sql_assets.cpp")
