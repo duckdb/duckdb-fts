@@ -49,7 +49,9 @@ public:
   }
 
   //! The catalog a name without a catalog refers to
-  string DefaultCatalog() { return Scalar("SELECT current_database()::VARCHAR"); }
+  string DefaultCatalog() {
+    return Scalar("SELECT current_database()::VARCHAR");
+  }
 
   string DefaultSchema() { return Scalar("SELECT current_schema()::VARCHAR"); }
 
@@ -76,8 +78,8 @@ public:
   }
 
   bool TableExists(const FTSTableName &name) {
-    return Exists("SELECT 1 FROM duckdb_tables() WHERE " + TableCondition(name,
-                                                                           "table_name"));
+    return Exists("SELECT 1 FROM duckdb_tables() WHERE " +
+                  TableCondition(name, "table_name"));
   }
 
   bool TableMacroExists(const FTSTableName &name) {
@@ -96,10 +98,10 @@ public:
 
   vector<Column> Columns(const FTSTableName &name) {
     vector<Column> columns;
-    auto rows = Rows(
-        "SELECT column_name, data_type, (NOT is_nullable)::VARCHAR FROM "
-        "duckdb_columns() WHERE " +
-        TableCondition(name, "table_name") + " ORDER BY column_index");
+    auto rows =
+        Rows("SELECT column_name, data_type, (NOT is_nullable)::VARCHAR FROM "
+             "duckdb_columns() WHERE " +
+             TableCondition(name, "table_name") + " ORDER BY column_index");
     for (auto &row : rows) {
       columns.push_back({row[0], row[1], row[2] == "true"});
     }
@@ -121,9 +123,10 @@ public:
   //! Whether triggers can be created in a catalog: an in-memory database or
   //! one with storage version v2.0.0 or higher
   bool SupportsTriggers(const string &catalog) {
-    auto rows = Rows("SELECT coalesce(path, ''), coalesce(tags['storage_version'], "
-                     "'') FROM duckdb_databases() WHERE " +
-                     DatabaseCondition(catalog, "database_name"));
+    auto rows =
+        Rows("SELECT coalesce(path, ''), coalesce(tags['storage_version'], "
+             "'') FROM duckdb_databases() WHERE " +
+             DatabaseCondition(catalog, "database_name"));
     if (rows.empty() || rows[0][0].empty()) {
       return true;
     }
@@ -155,8 +158,8 @@ private:
             ? " AND schema_oid IN (SELECT oid FROM duckdb_schemas() WHERE "
               "parent_schema IS NULL AND lower(schema_name) = lower(" +
                   QuoteLiteral(name.Schema()) + "))"
-            : " AND lower(schema_name) = lower(" +
-                  QuoteLiteral(name.Schema()) + ")";
+            : " AND lower(schema_name) = lower(" + QuoteLiteral(name.Schema()) +
+                  ")";
     return CatalogCondition(name.Catalog()) + schema_condition + " AND lower(" +
            name_column + ") = lower(" + QuoteLiteral(name.Name()) + ")";
   }
@@ -241,11 +244,12 @@ string DisplayName(const FTSTableName &name) {
 class FTSArguments {
 public:
   explicit FTSArguments(cxx::PragmaFunction::QueryInput &input_p)
-      : input(input_p), boolean(input_p.GetContext().GetFactory().ParseType(
-                            "BOOLEAN")) {}
+      : input(input_p),
+        boolean(input_p.GetContext().GetFactory().ParseType("BOOLEAN")) {}
 
   string GetString(idx_t index) {
-    return string(input.GetConstantArgument(index).Get<cxx::varchar_t>().view());
+    return string(
+        input.GetConstantArgument(index).Get<cxx::varchar_t>().view());
   }
 
   bool Has(const string &name) {
@@ -499,9 +503,8 @@ void FTSIndexing::Register(cxx::Extension &extension, cxx::Factory &factory) {
         for (auto option : {"stemmer", "tokenizer", "stopwords", "ignore"}) {
           signature.AddParameter(option, varchar, null_value(varchar), named);
         }
-        for (auto option :
-             {"strip_accents", "lower", "overwrite", "incremental",
-              "cluster_terms", "layered_search"}) {
+        for (auto option : {"strip_accents", "lower", "overwrite",
+                            "incremental", "cluster_terms", "layered_search"}) {
           signature.AddParameter(option, any, null_value(boolean), named);
         }
       });

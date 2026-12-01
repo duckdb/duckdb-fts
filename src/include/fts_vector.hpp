@@ -75,7 +75,7 @@ private:
   cxx::Vector &vector;
   idx_t count;
   bool fetched = false;
-  cxx::ValidityMask mask {nullptr};
+  cxx::ValidityMask mask{nullptr};
 };
 
 //! Resets a vector that is filled completely (every row a value) to the given

@@ -1,7 +1,6 @@
 #include "fts_sql_template.hpp"
 #include "fts_common.hpp"
 
-
 #include <cctype>
 #include <unordered_map>
 #include <unordered_set>
@@ -66,11 +65,11 @@ string RenderSQLTemplate(const SQLTemplateAsset &asset,
   for (auto &binding : bindings) {
     if (!IsPlaceholderName(binding.first)) {
       Throw<InternalException>("Malformed binding '%s' for SQL template '%s'",
-                              binding.first, asset.source);
+                               binding.first, asset.source);
     }
     if (!binding_map.emplace(binding.first, &binding.second).second) {
       Throw<InternalException>("Duplicate binding '%s' for SQL template '%s'",
-                              binding.first, asset.source);
+                               binding.first, asset.source);
     }
   }
 
@@ -84,7 +83,7 @@ string RenderSQLTemplate(const SQLTemplateAsset &asset,
     if (stray_close != string::npos &&
         (open == string::npos || stray_close < open)) {
       Throw<InternalException>("Malformed placeholder in SQL template '%s'",
-                              asset.source);
+                               asset.source);
     }
     if (open == string::npos) {
       result.append(template_sql, cursor, string::npos);
@@ -94,7 +93,7 @@ string RenderSQLTemplate(const SQLTemplateAsset &asset,
     auto close = template_sql.find("}}", open + 2);
     if (close == string::npos || template_sql.find("{{", open + 2) < close) {
       Throw<InternalException>("Malformed placeholder in SQL template '%s'",
-                              asset.source);
+                               asset.source);
     }
     auto name = template_sql.substr(open + 2, close - open - 2);
     if (!IsPlaceholderName(name)) {
@@ -105,7 +104,7 @@ string RenderSQLTemplate(const SQLTemplateAsset &asset,
     auto binding = binding_map.find(name);
     if (binding == binding_map.end()) {
       Throw<InternalException>("Missing binding '%s' for SQL template '%s'",
-                              name, asset.source);
+                               name, asset.source);
     }
     result += binding->second->GetSQL();
     used_bindings.insert(name);
@@ -115,7 +114,7 @@ string RenderSQLTemplate(const SQLTemplateAsset &asset,
   for (auto &binding : bindings) {
     if (used_bindings.find(binding.first) == used_bindings.end()) {
       Throw<InternalException>("Unknown binding '%s' for SQL template '%s'",
-                              binding.first, asset.source);
+                               binding.first, asset.source);
     }
   }
   return result;

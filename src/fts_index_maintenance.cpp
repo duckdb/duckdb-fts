@@ -4,7 +4,6 @@
 #include "fts_sql_assets.hpp"
 #include "fts_sql_template.hpp"
 
-
 namespace duckdb {
 
 // One group of maintenance triggers. An insert phase indexes the documents in
@@ -64,14 +63,12 @@ static string StatsDeltaFieldList(idx_t field_count, const string &operation,
                                   bool average) {
   vector<string> field_lengths;
   for (idx_t field_id = 0; field_id < field_count; field_id++) {
-    auto value =
-        Format("list_extract(fts_stats.total_field_lens, %i) %s "
-                           "delta.field_len_%i",
-                           field_id + 1, operation, field_id);
+    auto value = Format("list_extract(fts_stats.total_field_lens, %i) %s "
+                        "delta.field_len_%i",
+                        field_id + 1, operation, field_id);
     if (average) {
-      value = Format(
-          "(%s)::DOUBLE / (fts_stats.num_docs %s delta.num_docs)", value,
-          operation);
+      value = Format("(%s)::DOUBLE / (fts_stats.num_docs %s delta.num_docs)",
+                     value, operation);
     } else {
       value = "(" + value + ")::HUGEINT";
     }
@@ -104,8 +101,8 @@ static string StatsDeltaUpdateStatement(const FTSTableName &qname,
         SQLTemplateArgument::TrustedSQL(
             StatsDeltaFieldList(field_count, operation, false))},
        {"delta_field_lengths",
-        SQLTemplateArgument::TrustedSQL(Join(
-            delta_field_lengths, ",\n                       "))},
+        SQLTemplateArgument::TrustedSQL(
+            Join(delta_field_lengths, ",\n                       "))},
        {"changed_rows", SQLTemplateArgument::TrustedSQL(phase.rows)},
        {"input_id", SQLTemplateArgument::Identifier(input_id)}});
 }
@@ -132,16 +129,14 @@ string FTSIndexMaintenance::DropTriggers(const FTSTableName &qname) {
   vector<string> statements;
   auto input_table = GetQualifiedTableName(qname);
   for (auto &trigger_name : GetFTSTriggerNames(qname)) {
-    statements.push_back(
-        Format("DROP TRIGGER IF EXISTS %s ON %s;",
-                           QuoteIdentifier(trigger_name), input_table));
+    statements.push_back(Format("DROP TRIGGER IF EXISTS %s ON %s;",
+                                QuoteIdentifier(trigger_name), input_table));
   }
   return Join(statements, "\n");
 }
 
 static string IncrementalIndexSetupScript(const FTSTableName &qname) {
-  auto index_name =
-      Format("__fts_%s_docs_name_idx", GetFTSSchemaName(qname));
+  auto index_name = Format("__fts_%s_docs_name_idx", GetFTSSchemaName(qname));
   return RenderSQLTemplate(
       fts_sql::INCREMENTAL_INDEX_SETUP,
       {{"index_name", SQLTemplateArgument::Identifier(index_name)},
@@ -247,9 +242,9 @@ static vector<string> BuildInsertedFieldQueries(
     vector<string> &input_value_selects, bool include_positions) {
   vector<string> tokenize_fields;
   for (auto &input_value : input_values) {
-    input_value_selects.push_back(Format(
-        "fts_new_rows.%s AS %s", QuoteIdentifier(input_value),
-        QuoteIdentifier(input_value)));
+    input_value_selects.push_back(Format("fts_new_rows.%s AS %s",
+                                         QuoteIdentifier(input_value),
+                                         QuoteIdentifier(input_value)));
     tokenize_fields.push_back(RenderSQLTemplate(
         include_positions ? fts_sql::TOKENIZE_INSERTED_POSITIONAL_FIELD
                           : fts_sql::TOKENIZE_INSERTED_FIELD,
@@ -441,8 +436,8 @@ static string DeleteTriggerScript(const FTSTableName &qname,
   }
   auto token_ctes = RenderSQLTemplate(
       fts_sql::DELETE_TOKEN_CTES,
-      {{"union_fields_query", SQLTemplateArgument::TrustedSQL(Join(
-                                  tokenize_fields, " UNION ALL "))},
+      {{"union_fields_query",
+        SQLTemplateArgument::TrustedSQL(Join(tokenize_fields, " UNION ALL "))},
        {"analyzed_tokens",
         SQLTemplateArgument::TrustedSQL(RenderAnalyzeTokenStream(
             qname, analyzer_config, AnalyzeTokenStreamProjection::NONE))}});

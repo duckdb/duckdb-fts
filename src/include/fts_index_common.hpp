@@ -3,7 +3,6 @@
 #include "fts_common.hpp"
 #include "fts_sql_template.hpp"
 
-
 namespace duckdb {
 
 struct FTSAnalyzerConfig {

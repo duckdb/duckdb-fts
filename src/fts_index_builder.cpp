@@ -5,7 +5,6 @@
 #include "fts_sql_assets.hpp"
 #include "fts_sql_template.hpp"
 
-
 namespace duckdb {
 
 static constexpr int64_t FTS_INDEX_FORMAT_VERSION = 4;
@@ -108,8 +107,8 @@ static string IndexTablesScript(const FTSTableName &qname,
   vector<string> field_values;
   vector<string> tokenize_fields;
   for (idx_t i = 0; i < input_values.size(); i++) {
-    field_values.push_back(Format(
-        "(%i, %s)", i, QuoteLiteral(input_values[i])));
+    field_values.push_back(
+        Format("(%i, %s)", i, QuoteLiteral(input_values[i])));
     tokenize_fields.push_back(RenderSQLTemplate(
         layered_search ? fts_sql::TOKENIZE_POSITIONAL_FIELD
                        : fts_sql::TOKENIZE_FIELD,
@@ -159,8 +158,8 @@ static string IndexTablesScript(const FTSTableName &qname,
        {"build_dict_table", SQLTemplateArgument::TrustedSQL(build_dict_table)},
        {"build_raw_dict_table",
         SQLTemplateArgument::TrustedSQL(build_raw_dict_table)},
-       {"union_fields_query", SQLTemplateArgument::TrustedSQL(Join(
-                                  tokenize_fields, " UNION ALL "))},
+       {"union_fields_query",
+        SQLTemplateArgument::TrustedSQL(Join(tokenize_fields, " UNION ALL "))},
        {"analyzed_tokens",
         SQLTemplateArgument::TrustedSQL(RenderAnalyzeTokenStream(
             qname, analyzer_config,
@@ -406,8 +405,7 @@ string FTSIndexBuilder::Create(const FTSIndexConfig &config,
   return result;
 }
 
-string
-FTSIndexBuilder::CreateStructuredQueryMacros(const FTSTableName &qname) {
+string FTSIndexBuilder::CreateStructuredQueryMacros(const FTSTableName &qname) {
   return StructuredLayeredSearchMacroScript(qname);
 }
 

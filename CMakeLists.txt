@@ -96,8 +96,8 @@ target_include_directories(
           ${DUCKDB_MODULE_BASE_DIR}/tools/cpp
           ${DUCKDB_MODULE_BASE_DIR}/third_party/re2
           ${DUCKDB_MODULE_BASE_DIR}/third_party/utf8proc/include)
-target_link_libraries(${TARGET_NAME}_loadable_extension
-                      duckdb_cpp_api_loadable duckdb_re2 duckdb_utf8proc)
+target_link_libraries(${TARGET_NAME}_loadable_extension duckdb_cpp_api_loadable
+                      duckdb_re2 duckdb_utf8proc)
 
 if(MSVC)
   target_compile_options(${TARGET_NAME}_loadable_extension PRIVATE /bigobj)

@@ -2,7 +2,6 @@
 
 #include "fts_common.hpp"
 
-
 namespace duckdb {
 
 enum class FTSStopwordsMode : uint8_t { NONE, ENGLISH, TABLE };

@@ -24,9 +24,9 @@
 
 namespace duckdb {
 
+using cxx::idx_t;
 using std::string;
 using std::vector;
-using cxx::idx_t;
 
 // Error codes of DUCKDB_V2_ERROR_*, which decide the error type of the query
 // that fails.
@@ -61,8 +61,8 @@ string Format(const char *format, const ARGS &...args) {
 #pragma GCC diagnostic ignored "-Wformat-security"
 #pragma GCC diagnostic ignored "-Wformat-nonliteral"
 #endif
-  auto size = std::snprintf(nullptr, 0, format,
-                            fts_detail::FormatArgument(args)...);
+  auto size =
+      std::snprintf(nullptr, 0, format, fts_detail::FormatArgument(args)...);
   assert(size >= 0);
   string result(static_cast<size_t>(size), '\0');
   std::snprintf(&result[0], result.size() + 1, format,
@@ -166,7 +166,6 @@ template <class T, class S> inline T UnsafeNumericCast(S value) {
 template <class T, class S> inline T NumericCast(S value) {
   return static_cast<T>(value);
 }
-
 
 //! UTF-8 helpers
 struct Utf8Proc {

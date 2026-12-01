@@ -4,7 +4,6 @@
 
 #include "fts_index_common.hpp"
 
-
 namespace duckdb {
 
 struct FTSIndexMaintenanceConfig {

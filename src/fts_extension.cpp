@@ -14,8 +14,8 @@
 
 namespace duckdb {
 
-static void OpenSearchStandardTokenizeFunction(
-    cxx::ScalarFunction::ExecInput &input) {
+static void
+OpenSearchStandardTokenizeFunction(cxx::ScalarFunction::ExecInput &input) {
   auto count = input.GetRowCount();
   FTSInput<cxx::varchar_t> inputs(input.GetArg(0));
 
@@ -33,12 +33,11 @@ static void OpenSearchStandardTokenizeFunction(
       continue;
     }
     const auto &value = inputs.Get(i);
-    ScanOpenSearchStandardTokens(value.data(), value.size(),
-                                 [&](idx_t start, idx_t size) {
-                                   tokens.push_back(
-                                       {value.data() + start,
-                                        UnsafeNumericCast<uint32_t>(size)});
-                                 });
+    ScanOpenSearchStandardTokens(
+        value.data(), value.size(), [&](idx_t start, idx_t size) {
+          tokens.push_back(
+              {value.data() + start, UnsafeNumericCast<uint32_t>(size)});
+        });
     entries[i].length = tokens.size() - entries[i].offset;
   }
 
@@ -56,8 +55,8 @@ static void OpenSearchStandardTokenizeFunction(
   child.SetSize(tokens.size());
   child.GetValidityMutable().SetAllValid(tokens.size());
   for (idx_t i = 0; i < tokens.size(); i++) {
-    child.AssignStringUnsafe(
-        i, std::string_view(tokens[i].data, tokens[i].size));
+    child.AssignStringUnsafe(i,
+                             std::string_view(tokens[i].data, tokens[i].size));
   }
 }
 
@@ -91,9 +90,9 @@ static void StemFunction(cxx::ScalarFunction::ExecInput &input) {
       Throw<InvalidInputException>(
           "Unrecognized stemmer '%s'. Supported stemmers are: ['%s'], or use "
           "'none' for no stemming",
-          stemmer,
-          Join(stemmers_list, n_stemmers, "', '",
-               [](const char *st) { return string(st); }));
+          stemmer, Join(stemmers_list, n_stemmers, "', '", [](const char *st) {
+            return string(st);
+          }));
     }
     auto output_data = reinterpret_cast<const char *>(sb_stemmer_stem(
         s, reinterpret_cast<const sb_symbol *>(value.data()), value.size()));
@@ -115,8 +114,9 @@ void RegisterFTSScalarFunctions(cxx::Extension &extension,
   auto positional = cxx::FunctionParameterKind::POSITIONAL_ONLY;
 
   auto stem_function = cxx::ScalarFunction::Create(factory);
-  stem_function.SetName("stem").SetExecCallback(StemFunction).WithSignature(
-      [&](cxx::FunctionSignature &signature) {
+  stem_function.SetName("stem")
+      .SetExecCallback(StemFunction)
+      .WithSignature([&](cxx::FunctionSignature &signature) {
         signature.AddParameter("input", varchar, positional)
             .AddParameter("stemmer", varchar, positional)
             .SetReturnType(varchar);

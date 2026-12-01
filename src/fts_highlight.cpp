@@ -2,7 +2,6 @@
 
 #include "fts_vector.hpp"
 
-
 #include <algorithm>
 
 namespace duckdb {
@@ -51,11 +50,10 @@ static void RenderHighlightFunction(cxx::ScalarFunction::ExecInput &input) {
   result.SetSize(count);
   FTSNulls nulls(result, count);
   for (idx_t i = 0; i < count; i++) {
-    if (!texts.IsValid(i) || !start_lists.IsValid(i) ||
-        !end_lists.IsValid(i) || !befores.IsValid(i) || !afters.IsValid(i) ||
-        !window_froms.IsValid(i) || !window_tos.IsValid(i) ||
-        !leadings.IsValid(i) || !trailings.IsValid(i) ||
-        !ellipses.IsValid(i)) {
+    if (!texts.IsValid(i) || !start_lists.IsValid(i) || !end_lists.IsValid(i) ||
+        !befores.IsValid(i) || !afters.IsValid(i) || !window_froms.IsValid(i) ||
+        !window_tos.IsValid(i) || !leadings.IsValid(i) ||
+        !trailings.IsValid(i) || !ellipses.IsValid(i)) {
       nulls.SetNull(i);
       continue;
     }

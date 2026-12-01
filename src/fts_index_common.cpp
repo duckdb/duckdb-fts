@@ -2,19 +2,16 @@
 
 #include "fts_sql_assets.hpp"
 
-
 namespace duckdb {
 
 string GetFTSSchemaName(const FTSTableName &qname) {
-  return Format("fts_%s_%s", qname.Schema(),
-                            qname.Name());
+  return Format("fts_%s_%s", qname.Schema(), qname.Name());
 }
 
 string GetFTSSchema(const FTSTableName &qname) {
-  auto result =
-      qname.Catalog().empty()
-          ? string("")
-          : QuoteIdentifier(qname.Catalog()) + ".";
+  auto result = qname.Catalog().empty()
+                    ? string("")
+                    : QuoteIdentifier(qname.Catalog()) + ".";
   result += QuoteIdentifier(GetFTSSchemaName(qname));
   return result;
 }
@@ -66,10 +63,10 @@ AnalyzeTokenStreamProjectionSQL(AnalyzeTokenStreamProjection projection) {
 string RenderAnalyzeTokenStream(const FTSTableName &qname,
                                 const FTSAnalyzerConfig &config,
                                 AnalyzeTokenStreamProjection projection) {
-  auto term_expression = config.stemmer == "none"
-                             ? "tokenized.raw_term"
-                             : "stem(tokenized.raw_term, " +
-                                   QuoteLiteral(config.stemmer) + ")";
+  auto term_expression =
+      config.stemmer == "none"
+          ? "tokenized.raw_term"
+          : "stem(tokenized.raw_term, " + QuoteLiteral(config.stemmer) + ")";
   auto stopwords_filter = config.filter_stopwords
                               ? "  AND tokenized.raw_term NOT IN (\n"
                                 "      SELECT sw\n"
@@ -180,48 +177,44 @@ vector<string> GetFTSTriggerNames(const FTSTableName &qname) {
 }
 
 string GetFTSBuildTermsTable(const FTSTableName &qname) {
-  return QuoteIdentifier("__fts_build_terms_" +
-                                 GetFTSSchemaName(qname));
+  return QuoteIdentifier("__fts_build_terms_" + GetFTSSchemaName(qname));
 }
 
 string GetFTSBuildDictTable(const FTSTableName &qname) {
   return QuoteIdentifier("__fts_build_dict_" + GetFTSSchemaName(qname));
 }
 
-string GetFTSTermsStorageTable() {
-  return QuoteIdentifier("__terms_storage");
-}
+string GetFTSTermsStorageTable() { return QuoteIdentifier("__terms_storage"); }
 
 string GetFTSBuildRawDictTable(const FTSTableName &qname) {
-  return QuoteIdentifier("__fts_build_raw_dict_" +
-                                 GetFTSSchemaName(qname));
+  return QuoteIdentifier("__fts_build_raw_dict_" + GetFTSSchemaName(qname));
 }
 
 string GetFTSTermStatsTermIndex(const FTSTableName &qname) {
   return QuoteIdentifier("__fts_" + GetFTSSchemaName(qname) +
-                                 "_term_stats_term_idx");
+                         "_term_stats_term_idx");
 }
 
 string GetFTSTermGramsGramIndex(const FTSTableName &qname) {
   return QuoteIdentifier("__fts_" + GetFTSSchemaName(qname) +
-                                 "_term_grams_gram_idx");
+                         "_term_grams_gram_idx");
 }
 
 string GetFTSTermPrefixesPrefixIndex(const FTSTableName &qname) {
   return QuoteIdentifier("__fts_" + GetFTSSchemaName(qname) +
-                                 "_term_prefixes_prefix_idx");
+                         "_term_prefixes_prefix_idx");
 }
 
 string GetFTSRawTermGramsGramIndex(const FTSTableName &qname) {
   return QuoteIdentifier("__fts_" + GetFTSSchemaName(qname) +
-                                 "_raw_term_grams_gram_idx");
+                         "_raw_term_grams_gram_idx");
 }
 
 string FieldLengthAggregateList(idx_t field_count) {
   vector<string> field_lengths;
   for (idx_t field_id = 0; field_id < field_count; field_id++) {
-    field_lengths.push_back(Format(
-        "count(*) FILTER (WHERE fieldid = %i)::BIGINT", field_id));
+    field_lengths.push_back(
+        Format("count(*) FILTER (WHERE fieldid = %i)::BIGINT", field_id));
   }
   return "list_value(" + Join(field_lengths, ", ") + ")";
 }
@@ -238,8 +231,8 @@ string StatsFieldAggregateList(idx_t field_count, const string &aggregate,
                                const string &fallback, const string &type) {
   vector<string> field_lengths;
   for (idx_t field_id = 0; field_id < field_count; field_id++) {
-    auto expression = Format(
-        "%s(list_extract(docs.field_lens, %i))", aggregate, field_id + 1);
+    auto expression = Format("%s(list_extract(docs.field_lens, %i))", aggregate,
+                             field_id + 1);
     if (!fallback.empty()) {
       expression = Format("coalesce(%s, %s)", expression, fallback);
     }

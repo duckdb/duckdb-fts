@@ -2,7 +2,6 @@
 
 #include "fts_common.hpp"
 
-
 namespace duckdb {
 
 struct SQLTemplateAsset {

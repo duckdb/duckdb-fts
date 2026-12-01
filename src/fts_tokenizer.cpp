@@ -325,9 +325,9 @@ static void TokenizeFunction(cxx::ScalarFunction::ExecInput &input) {
     auto input_value = inputs.Get(i);
     // One owned copy of the normalized text; tokens reference its substrings
     rows.texts.emplace_back();
-    auto normalized = NormalizeWithMap<WITH_OFFSETS>(
-        input_value.data(), input_value.size(), strip_flags.Get(i),
-        lower_flags.Get(i));
+    auto normalized =
+        NormalizeWithMap<WITH_OFFSETS>(input_value.data(), input_value.size(),
+                                       strip_flags.Get(i), lower_flags.Get(i));
     rows.texts.back() = normalized.text;
     auto owner = &rows.texts.back();
     auto emit = [&](idx_t start, idx_t size) {
