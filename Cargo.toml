@@ -9,7 +9,10 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+duckdb-neo = { git = "https://github.com/duckdb/duckdb-rs", rev = "bcc359d", features = ["build-extension"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
+# RE2's own character tables are used, so the Unicode tables of the crate stay out.
+regex = { version = "1", default-features = false, features = ["std", "perf"] }
 
 [profile.release]
 lto = true
