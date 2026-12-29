@@ -1,4 +1,4 @@
-use std::str::FromStr;
+use std::{fmt, str::FromStr};
 
 use duckdb_neo::Error;
 
@@ -44,6 +44,17 @@ pub enum Stopwords {
     English,
     /// The rows of a table with a single column.
     Table(TableName),
+}
+
+/// The description that the metadata of an index keeps.
+impl fmt::Display for Stopwords {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::None => f.write_str(NO_STOPWORDS),
+            Self::English => f.write_str(ENGLISH_STOPWORDS),
+            Self::Table(table) => write!(f, "table:{}", table.sql()),
+        }
+    }
 }
 
 /// How text is split into tokens.

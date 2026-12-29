@@ -4,7 +4,7 @@ use duckdb_neo::Result;
 
 use super::{
     analysis::{Analyzer, TokenProjection},
-    config::{ENGLISH_STOPWORDS, IndexConfig, NO_STOPWORDS, Stopwords},
+    config::IndexConfig,
     field_lists::{field_length_aggregates, field_list, total_field_length, zero_field_lengths},
     names::IndexNames,
 };
@@ -157,21 +157,13 @@ pub(super) fn index_metadata_script(config: &IndexConfig, names: &IndexNames) ->
         ("layered_search", &Sql::boolean(config.layered_search)),
         ("positions", &Sql::boolean(config.layered_search)),
         ("stemmer", &Sql::literal(&config.stemmer)),
-        ("stopwords", &Sql::literal(&stopwords_description(&config.stopwords))),
+        ("stopwords", &Sql::literal(&config.stopwords.to_string())),
         ("tokenizer", &Sql::literal(config.tokenizer.as_str())),
         ("ignore", &Sql::literal(&config.ignore)),
         ("strip_accents", &Sql::boolean(config.strip_accents)),
         ("lower", &Sql::boolean(config.lower)),
         ("analyzer_config", &Sql::literal(&analyzer_description(config))),
     ])
-}
-
-fn stopwords_description(stopwords: &Stopwords) -> String {
-    match stopwords {
-        Stopwords::None => NO_STOPWORDS.to_owned(),
-        Stopwords::English => ENGLISH_STOPWORDS.to_owned(),
-        Stopwords::Table(table) => format!("table:{}", table.sql()),
-    }
 }
 
 /// Lists the analyzer settings as `name:length:value;`, which the index fingerprint is a hash of.

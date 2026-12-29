@@ -61,7 +61,7 @@ fn compile(node: &Node) -> Result<regex::Regex, Error> {
         .size_limit(MAX_COMPILED_BYTES)
         .nest_limit(8 * parser::MAX_DEPTH)
         .build()
-        .map_err(|_| Error::new(ErrorKind::PatternTooLarge, ""))
+        .map_err(|_| ErrorKind::PatternTooLarge.into())
 }
 
 /// Checks whether RE2 accepts a pattern.
@@ -72,7 +72,7 @@ pub fn validate(pattern: &str) -> Result<(), Error> {
 fn parse(pattern: &str) -> Result<Node, Error> {
     let node = parser::parse(pattern)?;
     if program_size::is_too_large(&node) {
-        return Err(Error::new(ErrorKind::PatternTooLarge, ""));
+        return Err(ErrorKind::PatternTooLarge.into());
     }
 
     Ok(node)

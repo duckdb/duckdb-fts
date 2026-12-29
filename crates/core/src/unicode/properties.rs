@@ -16,12 +16,14 @@ pub enum Script {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct CharProperties(u8);
 
-impl CharProperties {
+impl From<char> for CharProperties {
     #[inline]
-    pub fn of(c: char) -> Self {
+    fn from(c: char) -> Self {
         Self(PROPERTIES.get(c))
     }
+}
 
+impl CharProperties {
     #[inline]
     pub fn script(self) -> Script {
         match self.0 & SCRIPT_MASK {
@@ -75,28 +77,28 @@ mod tests {
 
     #[test]
     fn scripts() {
-        assert_eq!(CharProperties::of('漢').script(), Script::Han);
-        assert_eq!(CharProperties::of('ひ').script(), Script::Hiragana);
-        assert_eq!(CharProperties::of('カ').script(), Script::Katakana);
-        assert_eq!(CharProperties::of('ー').script(), Script::Other);
-        assert_eq!(CharProperties::of('a').script(), Script::Other);
+        assert_eq!(CharProperties::from('漢').script(), Script::Han);
+        assert_eq!(CharProperties::from('ひ').script(), Script::Hiragana);
+        assert_eq!(CharProperties::from('カ').script(), Script::Katakana);
+        assert_eq!(CharProperties::from('ー').script(), Script::Other);
+        assert_eq!(CharProperties::from('a').script(), Script::Other);
     }
 
     #[test]
     fn properties() {
-        assert!(CharProperties::of('é').is_alphabetic());
-        assert!(CharProperties::of('٣').is_decimal_number());
-        assert!(CharProperties::of('\u{3000}').is_whitespace());
-        assert!(CharProperties::of('’').is_punctuation());
-        assert!(CharProperties::of('\u{301}').is_combining_mark());
-        assert!(CharProperties::of('😀').is_emoji());
-        assert!(!CharProperties::of('1').is_emoji());
-        assert!(!CharProperties::of('+').is_punctuation());
+        assert!(CharProperties::from('é').is_alphabetic());
+        assert!(CharProperties::from('٣').is_decimal_number());
+        assert!(CharProperties::from('\u{3000}').is_whitespace());
+        assert!(CharProperties::from('’').is_punctuation());
+        assert!(CharProperties::from('\u{301}').is_combining_mark());
+        assert!(CharProperties::from('😀').is_emoji());
+        assert!(!CharProperties::from('1').is_emoji());
+        assert!(!CharProperties::from('+').is_punctuation());
     }
 
     #[test]
     fn characters_past_the_table_have_no_properties() {
-        assert!(CharProperties::of(char::MAX) == CharProperties(0));
-        assert!(CharProperties::of('\u{E0100}').is_combining_mark());
+        assert!(CharProperties::from(char::MAX) == CharProperties(0));
+        assert!(CharProperties::from('\u{E0100}').is_combining_mark());
     }
 }

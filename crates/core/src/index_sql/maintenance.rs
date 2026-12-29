@@ -17,7 +17,7 @@ use crate::{
 };
 
 pub(super) fn maintenance_script(config: &IndexConfig, names: &IndexNames, analyzer: &Analyzer) -> Result<Sql> {
-    let layout = TermsLayout::of(config);
+    let layout = TermsLayout::from(config);
     let mut scripts = vec![sql_assets::INCREMENTAL_INDEX_SETUP.render(&[
         ("index_name", &names.object("docs_name_idx")),
         ("fts_schema", &names.fts_schema),
@@ -52,8 +52,8 @@ enum TermsLayout {
     Layered,
 }
 
-impl TermsLayout {
-    fn of(config: &IndexConfig) -> Self {
+impl From<&IndexConfig> for TermsLayout {
+    fn from(config: &IndexConfig) -> Self {
         if config.layered_search {
             Self::Layered
         } else if config.cluster_terms {

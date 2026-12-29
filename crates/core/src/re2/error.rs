@@ -34,6 +34,13 @@ impl Error {
     }
 }
 
+/// An error that is not about a part of the pattern.
+impl From<ErrorKind> for Error {
+    fn from(kind: ErrorKind) -> Self {
+        Self::new(kind, "")
+    }
+}
+
 impl ErrorKind {
     fn text(self) -> &'static str {
         match self {

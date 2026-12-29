@@ -438,7 +438,7 @@ impl<'p> Parser<'p> {
         self.position += 1;
 
         match self.next() {
-            None => Err(Error::new(ErrorKind::TrailingBackslash, "")),
+            None => Err(ErrorKind::TrailingBackslash.into()),
             Some('a') => Ok(0x07),
             Some('f') => Ok(0x0C),
             Some('n') => Ok(0x0A),
@@ -481,7 +481,7 @@ impl<'p> Parser<'p> {
         }
 
         if self.rest().is_empty() {
-            return Err(Error::new(ErrorKind::BadUtf8, ""));
+            return Err(ErrorKind::BadUtf8.into());
         }
 
         let mut code_point = None;
@@ -634,7 +634,7 @@ impl<'p> Parser<'p> {
 
 fn check_depth(term: &Term) -> Result<(), Error> {
     if term.depth > MAX_DEPTH {
-        return Err(Error::new(ErrorKind::PatternTooLarge, ""));
+        return Err(ErrorKind::PatternTooLarge.into());
     }
 
     Ok(())
