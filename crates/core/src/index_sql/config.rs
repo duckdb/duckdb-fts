@@ -1,0 +1,89 @@
+use std::str::FromStr;
+
+use duckdb_neo::Error;
+
+use crate::TableName;
+
+/// The name that stands for no stemming.
+pub const NO_STEMMER: &str = "none";
+
+/// What to index and how, as given to `PRAGMA create_fts_index`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexConfig {
+    pub input_table: TableName,
+    /// The column that identifies a document.
+    pub input_id: String,
+    /// The columns whose text is searched.
+    pub input_values: Vec<String>,
+    /// The name of a Snowball stemmer, or [`NO_STEMMER`].
+    pub stemmer: String,
+    pub stopwords: Stopwords,
+    pub tokenizer: Tokenizer,
+    /// The regular expression that separates tokens.
+    pub ignore: String,
+    pub strip_accents: bool,
+    pub lower: bool,
+    /// Keep the index up to date with triggers.
+    pub incremental: bool,
+    /// Store the postings ordered by term.
+    pub cluster_terms: bool,
+    /// Store positions and term statistics for the layered search macros.
+    pub layered_search: bool,
+    /// Create the macros for structured queries, which need the json extension.
+    pub structured_queries: bool,
+}
+
+/// The words that are left out of the index.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stopwords {
+    None,
+    English,
+    /// The rows of a table with a single column.
+    Table(TableName),
+}
+
+/// How text is split into tokens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tokenizer {
+    Regex,
+    OpenSearchStandard,
+}
+
+impl Tokenizer {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Regex => "regex",
+            Self::OpenSearchStandard => "opensearch_standard",
+        }
+    }
+}
+
+impl FromStr for Tokenizer {
+    type Err = Error;
+
+    fn from_str(name: &str) -> Result<Self, Error> {
+        match name {
+            "regex" => Ok(Self::Regex),
+            "opensearch_standard" => Ok(Self::OpenSearchStandard),
+            _ => Err(Error::invalid_input(format!(
+                "Unrecognized tokenizer '{name}'. Supported tokenizers are: ['regex', 'opensearch_standard']"
+            ))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tokenizer_names_round_trip() {
+        for tokenizer in [Tokenizer::Regex, Tokenizer::OpenSearchStandard] {
+            assert_eq!(tokenizer.as_str().parse::<Tokenizer>().unwrap(), tokenizer);
+        }
+        assert_eq!(
+            "Regex".parse::<Tokenizer>().unwrap_err().message,
+            "Unrecognized tokenizer 'Regex'. Supported tokenizers are: ['regex', 'opensearch_standard']"
+        );
+    }
+}
