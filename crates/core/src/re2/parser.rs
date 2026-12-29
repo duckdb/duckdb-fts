@@ -243,9 +243,7 @@ impl<'p> Parser<'p> {
             return self.push(Node::Literal(code_point));
         }
 
-        let mut class = CharClass::default();
-        class.add_folded(code_point, code_point);
-        self.push_class(class);
+        self.push_class(CharClass::group(&[(code_point, code_point)], false, true));
     }
 
     fn push_class(&mut self, class: CharClass) {
@@ -254,12 +252,8 @@ impl<'p> Parser<'p> {
     }
 
     fn push_dot(&mut self) {
-        let mut class = CharClass::default();
-        if !self.flags.dot_all {
-            class.add('\n'.into(), '\n'.into());
-        }
-        class.negate();
-        self.push_class(class);
+        let excluded: &[(u32, u32)] = if self.flags.dot_all { &[] } else { &[(0x0A, 0x0A)] };
+        self.push_class(CharClass::group(excluded, true, false));
     }
 
     fn open(&mut self, captures: bool, inner_flags: Flags) {
@@ -420,14 +414,13 @@ impl<'p> Parser<'p> {
             {
                 self.push_literal(next.into());
             }
+        } else if let Some(class) = self.unicode_group()? {
+            self.push_class(class);
+        } else if let Some(class) = self.perl_class() {
+            self.push_class(class);
         } else {
-            let mut class = CharClass::default();
-            if self.unicode_group(&mut class)? || self.perl_class(&mut class) {
-                self.push_class(class);
-            } else {
-                let code_point = self.escaped_code_point()?;
-                self.push_literal(code_point);
-            }
+            let code_point = self.escaped_code_point()?;
+            self.push_literal(code_point);
         }
 
         Ok(())
@@ -502,26 +495,21 @@ impl<'p> Parser<'p> {
     }
 
     /// Parses `\d`, `\s`, `\w` and their negations.
-    fn perl_class(&mut self, class: &mut CharClass) -> bool {
-        let Some(name) = self.rest().strip_prefix('\\').and_then(|rest| rest.get(..1)) else {
-            return false;
-        };
-        let Some(ranges) = find_group(PERL_GROUPS, &name.to_ascii_lowercase()) else {
-            return false;
-        };
-
+    fn perl_class(&mut self) -> Option<CharClass> {
+        let name = self.rest().strip_prefix('\\')?.get(..1)?;
+        let ranges = find_group(PERL_GROUPS, &name.to_ascii_lowercase())?;
         let negated = name.starts_with(|c: char| c.is_ascii_uppercase());
-        class.add_group(ranges, negated, self.flags.fold_case);
+
         self.position += 2;
-        true
+        Some(CharClass::group(ranges, negated, self.flags.fold_case))
     }
 
     /// Parses `\pN`, `\p{Name}`, `\p{^Name}` and the negated `\P`.
-    fn unicode_group(&mut self, class: &mut CharClass) -> Result<bool, Error> {
+    fn unicode_group(&mut self) -> Result<Option<CharClass>, Error> {
         let start = self.position;
         let mut negated = self.rest().starts_with("\\P");
         if !self.eat("\\p") && !self.eat("\\P") {
-            return Ok(false);
+            return Ok(None);
         }
 
         let mut name = if self.eat("{") {
@@ -550,8 +538,7 @@ impl<'p> Parser<'p> {
                 None => return self.error(ErrorKind::BadCharRange, start),
             },
         };
-        class.add_group(ranges, negated, self.flags.fold_case);
-        Ok(true)
+        Ok(Some(CharClass::group(ranges, negated, self.flags.fold_case)))
     }
 
     fn char_class(&mut self) -> Result<CharClass, Error> {
@@ -566,7 +553,7 @@ impl<'p> Parser<'p> {
                 return self.error(ErrorKind::MissingBracket, start);
             }
             first = false;
-            self.class_member(&mut class, start)?;
+            class.add_class(&self.class_member(start)?);
         }
 
         self.position += 1;
@@ -576,10 +563,18 @@ impl<'p> Parser<'p> {
         Ok(class)
     }
 
-    fn class_member(&mut self, class: &mut CharClass, class_start: usize) -> Result<(), Error> {
+    fn class_member(&mut self, class_start: usize) -> Result<CharClass, Error> {
+        if let Some(class) = self.posix_class()? {
+            return Ok(class);
+        }
         // A trailing `\p` is an invalid escape instead of an unknown group.
-        if self.posix_class(class)? || (self.rest().len() > 2 && self.unicode_group(class)?) || self.perl_class(class) {
-            return Ok(());
+        if self.rest().len() > 2
+            && let Some(class) = self.unicode_group()?
+        {
+            return Ok(class);
+        }
+        if let Some(class) = self.perl_class() {
+            return Ok(class);
         }
 
         let start = self.position;
@@ -595,12 +590,7 @@ impl<'p> Parser<'p> {
         if hi < lo {
             return self.error(ErrorKind::BadCharRange, start);
         }
-        if self.flags.fold_case {
-            class.add_folded(lo, hi);
-        } else {
-            class.add(lo, hi);
-        }
-        Ok(())
+        Ok(CharClass::group(&[(lo, hi)], false, self.flags.fold_case))
     }
 
     fn class_code_point(&mut self, class_start: usize) -> Result<u32, Error> {
@@ -615,10 +605,10 @@ impl<'p> Parser<'p> {
     }
 
     /// Parses `[:name:]` and `[:^name:]`; without the closing `:]` the bracket is literal.
-    fn posix_class(&mut self, class: &mut CharClass) -> Result<bool, Error> {
+    fn posix_class(&mut self) -> Result<Option<CharClass>, Error> {
         let start = self.position;
         let Some((name, _)) = self.rest().strip_prefix("[:").and_then(|rest| rest.split_once(":]")) else {
-            return Ok(false);
+            return Ok(None);
         };
 
         self.position += name.len() + 4;
@@ -627,8 +617,7 @@ impl<'p> Parser<'p> {
             return self.error(ErrorKind::BadCharRange, start);
         };
 
-        class.add_group(ranges, negated, self.flags.fold_case);
-        Ok(true)
+        Ok(Some(CharClass::group(ranges, negated, self.flags.fold_case)))
     }
 }
 

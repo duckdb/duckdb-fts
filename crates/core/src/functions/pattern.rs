@@ -1,11 +1,11 @@
 //! `fts_analyze_pattern`: how to look up the terms that match a wildcard or regex pattern.
 
 use duckdb_neo::{
-    AsDuckDB, DuckDBType, Result, data_chunk::VectorCollection, enums::FunctionProperty, extension::Extension,
-    scalar::MicroScalar, vector::Vector,
+    AsDuckDB, DuckDBType, Result, connection::Context, data_chunk::VectorCollection, enums::FunctionProperty,
+    extension::Extension, scalar::MicroScalar, vector::Vector,
 };
 
-use super::{TextReader, flatten_arguments, positional, signature};
+use super::{Arguments, positional, signature};
 use crate::pattern::analyze_pattern;
 
 /// Either the lookup or an error message is NULL. The verification pattern is empty for an invalid pattern.
@@ -18,11 +18,11 @@ struct AnalyzedPattern {
     error_message: Option<String>,
 }
 
-fn exec(vectors: &mut VectorCollection, output: &mut Vector<'_, AnalyzedPattern>) -> Result<()> {
-    flatten_arguments(vectors)?;
+fn exec(_context: &Context, vectors: &mut VectorCollection, mut output: Vector<'_, AnalyzedPattern>) -> Result<()> {
+    vectors.flatten()?;
 
-    let patterns = TextReader::new(vectors, 0)?;
-    let modes = TextReader::new(vectors, 1)?;
+    let patterns = vectors.text_reader(0)?;
+    let modes = vectors.text_reader(1)?;
 
     let mut writer = output.row_writer()?;
     for row in 0..writer.len() {
@@ -55,9 +55,7 @@ pub fn register(extension: &Extension) -> Result<()> {
     .param(positional::<String>("mode"))
     .return_type(AnalyzedPattern::logical_type(extension)?);
 
-    MicroScalar::with_signature("fts_analyze_pattern", signature, |_context, vectors, mut output| {
-        exec(vectors, &mut output)
-    })
-    .set_property(FunctionProperty::HasSpecialNullHandling(true))
-    .register(extension)
+    MicroScalar::with_signature("fts_analyze_pattern", signature, exec)
+        .set_property(FunctionProperty::HasSpecialNullHandling(true))
+        .register(extension)
 }

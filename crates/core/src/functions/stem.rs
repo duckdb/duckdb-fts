@@ -11,7 +11,7 @@ use duckdb_neo::{
 };
 use fts_snowball::Stemmer;
 
-use super::{TextReader, flatten_arguments, last_used::LastUsed, positional, signature};
+use super::{Arguments, last_used::LastUsed, positional, signature};
 use crate::index_sql::NO_STEMMER;
 
 fn find_stemmer(name: &str) -> Result<Stemmer> {
@@ -44,13 +44,13 @@ impl ScalarCallbacks for Stem {
         output: Vector<'_, Unknown>,
     ) -> Result<()> {
         let stemmers = init_data.ok_or_else(|| Error::internal("stem: the state of the worker is missing"))?;
-        flatten_arguments(vectors)?;
+        vectors.flatten()?;
 
         let mut output = output.cast::<String>()?;
         output.set_size(vectors.row_count()?)?;
 
-        let words = TextReader::new(vectors, 0)?;
-        let names = TextReader::new(vectors, 1)?;
+        let words = vectors.text_reader(0)?;
+        let names = vectors.text_reader(1)?;
 
         let mut writer = output.writer()?;
         for row in 0..writer.len() {

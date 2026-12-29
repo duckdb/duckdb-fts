@@ -2,6 +2,7 @@
 
 use duckdb_neo::{
     DuckDBType, Result,
+    connection::Context,
     data_chunk::VectorCollection,
     enums::FunctionProperty,
     extension::Extension,
@@ -10,7 +11,7 @@ use duckdb_neo::{
     vector::{Elements, RowReader, Vector},
 };
 
-use super::{TextReader, flatten_arguments, positional, signature};
+use super::{Arguments, positional, signature};
 
 /// A byte range of the text; every bound is on a character boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -91,19 +92,19 @@ where
         .collect()
 }
 
-fn exec(vectors: &mut VectorCollection, output: &mut Vector<'_, String>) -> Result<()> {
-    flatten_arguments(vectors)?;
+fn exec(_context: &Context, vectors: &mut VectorCollection, mut output: Vector<'_, String>) -> Result<()> {
+    vectors.flatten()?;
 
-    let texts = TextReader::new(vectors, 0)?;
+    let texts = vectors.text_reader(0)?;
     let start_lists = vectors.get_vector_at::<List<u32>>(1)?.list_reader()?;
     let end_lists = vectors.get_vector_at::<List<u32>>(2)?.list_reader()?;
-    let befores = TextReader::new(vectors, 3)?;
-    let afters = TextReader::new(vectors, 4)?;
+    let befores = vectors.text_reader(3)?;
+    let afters = vectors.text_reader(4)?;
     let window_froms = vectors.get_vector_at::<u32>(5)?.reader()?;
     let window_tos = vectors.get_vector_at::<u32>(6)?.reader()?;
     let leadings = vectors.get_vector_at::<bool>(7)?.reader()?;
     let trailings = vectors.get_vector_at::<bool>(8)?.reader()?;
-    let ellipses = TextReader::new(vectors, 9)?;
+    let ellipses = vectors.text_reader(9)?;
 
     let mut writer = output.writer()?;
     for row in 0..writer.len() {
@@ -153,11 +154,9 @@ pub fn register(extension: &Extension) -> Result<()> {
     .param(positional::<String>("ellipsis"))
     .return_type(String::logical_type(extension)?);
 
-    MicroScalar::with_signature("fts_render_highlight", signature, |_context, vectors, mut output| {
-        exec(vectors, &mut output)
-    })
-    .set_property(FunctionProperty::HasSpecialNullHandling(true))
-    .register(extension)
+    MicroScalar::with_signature("fts_render_highlight", signature, exec)
+        .set_property(FunctionProperty::HasSpecialNullHandling(true))
+        .register(extension)
 }
 
 #[cfg(test)]
