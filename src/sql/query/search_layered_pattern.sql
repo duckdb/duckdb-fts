@@ -146,9 +146,9 @@ FROM results
 UNION ALL
 -- Every column carries the error: a pushed predicate on a constant column
 -- would fold to false and drop this branch before its filter runs.
-SELECT CASE WHEN error(message) THEN NULL::VARCHAR END AS docname,
-       CASE WHEN error(message) THEN NULL::DOUBLE END AS score,
-       CASE WHEN error(message) THEN NULL::BIGINT END AS rank
+SELECT error(message)::VARCHAR AS docname,
+       error(message)::DOUBLE AS score,
+       error(message)::BIGINT AS rank
 FROM search_validation_errors
 WHERE error(message)
 ORDER BY rank;

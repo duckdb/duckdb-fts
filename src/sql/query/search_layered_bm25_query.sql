@@ -647,9 +647,9 @@ UNION ALL
 -- Every column carries the error and the filter repeats it: a projected-only
 -- error is dropped when the column is unused, and a pushed predicate on a
 -- constant column would fold to false and drop the branch before it runs.
-SELECT CASE WHEN error(message) THEN NULL::VARCHAR END AS docname,
-       CASE WHEN error(message) THEN NULL::DOUBLE END AS score,
-       CASE WHEN error(message) THEN NULL::BIGINT END AS rank
+SELECT error(message)::VARCHAR AS docname,
+       error(message)::DOUBLE AS score,
+       error(message)::BIGINT AS rank
 FROM selected_validation_error
 WHERE error(message)
 ORDER BY rank;
