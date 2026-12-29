@@ -1,4 +1,4 @@
-//! `list_value(...)` expressions with one element per indexed field.
+//! SQL expressions over the indexed fields and their lengths.
 
 use crate::sql_template::Sql;
 

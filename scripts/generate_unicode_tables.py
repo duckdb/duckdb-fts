@@ -156,7 +156,7 @@ def build_two_stage(values, value_size):
 
 
 def render_array(name, element_type, values, per_line, render):
-    lines = [f"pub(super) static {name}: [{element_type}; {len(values)}] = ["]
+    lines = [f"static {name}: [{element_type}; {len(values)}] = ["]
     for offset in range(0, len(values), per_line):
         lines.append("    " + ", ".join(render(value) for value in values[offset : offset + per_line]) + ",")
     lines.append("];")

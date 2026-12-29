@@ -16,7 +16,7 @@ pub(super) const COMBINING_MARK: u8 = 0x40;
 pub(super) const EMOJI: u8 = 0x80;
 
 pub(super) const PROPERTIES: CharTable<u8> = CharTable { shift: 7, index: &PROPERTIES_INDEX, blocks: &PROPERTIES_BLOCKS };
-pub(super) static PROPERTIES_INDEX: [u8; 7172] = [
+static PROPERTIES_INDEX: [u8; 7172] = [
     0, 1, 2, 2, 2, 3, 4, 5, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
     29, 30, 2, 2, 31, 32, 33, 34, 35, 2, 2, 2, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 2, 50, 2, 2, 51, 52,
     53, 54, 55, 56, 57, 57, 58, 59, 57, 60, 57, 61, 62, 63, 64, 65, 57, 57, 66, 67, 57, 57, 68, 57, 2, 69, 70, 71, 72, 73, 74, 75,
@@ -243,7 +243,7 @@ pub(super) static PROPERTIES_INDEX: [u8; 7172] = [
     57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57,
     57, 57, 243, 244,
 ];
-pub(super) static PROPERTIES_BLOCKS: [u8; 31360] = [
+static PROPERTIES_BLOCKS: [u8; 31360] = [
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x10, 0x10, 0x10, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x20, 0x20, 0x20, 0x00, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x00, 0x20, 0x20, 0x20, 0x20,
     0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x20, 0x20, 0x00, 0x00, 0x00, 0x20, 0x20, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04,
@@ -1557,7 +1557,7 @@ pub(super) const LOWERCASE: CharMap = CharMap {
     entries: CharTable { shift: 6, index: &LOWERCASE_INDEX, blocks: &LOWERCASE_BLOCKS },
     targets: &LOWERCASE_TARGETS,
 };
-pub(super) static LOWERCASE_INDEX: [u8; 1957] = [
+static LOWERCASE_INDEX: [u8; 1957] = [
     0, 1, 0, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 9, 10, 11, 12, 13, 14, 15, 16, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 18, 19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20, 21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -1621,7 +1621,7 @@ pub(super) static LOWERCASE_INDEX: [u8; 1957] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 55,
 ];
-pub(super) static LOWERCASE_BLOCKS: [u16; 3584] = [
+static LOWERCASE_BLOCKS: [u16; 3584] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -1847,7 +1847,7 @@ pub(super) static LOWERCASE_BLOCKS: [u16; 3584] = [
     1423, 1424, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ];
-pub(super) static LOWERCASE_TARGETS: [char; 1424] = [
+static LOWERCASE_TARGETS: [char; 1424] = [
     '\u{61}', '\u{62}', '\u{63}', '\u{64}', '\u{65}', '\u{66}', '\u{67}', '\u{68}',
     '\u{69}', '\u{6A}', '\u{6B}', '\u{6C}', '\u{6D}', '\u{6E}', '\u{6F}', '\u{70}',
     '\u{71}', '\u{72}', '\u{73}', '\u{74}', '\u{75}', '\u{76}', '\u{77}', '\u{78}',
@@ -2032,7 +2032,7 @@ pub(super) const WITHOUT_ACCENT: CharMap = CharMap {
     entries: CharTable { shift: 6, index: &WITHOUT_ACCENT_INDEX, blocks: &WITHOUT_ACCENT_BLOCKS },
     targets: &WITHOUT_ACCENT_TARGETS,
 };
-pub(super) static WITHOUT_ACCENT_INDEX: [u8; 14344] = [
+static WITHOUT_ACCENT_INDEX: [u8; 14344] = [
     0, 0, 0, 1, 2, 3, 4, 5, 6, 0, 0, 0, 7, 8, 9, 10, 11, 12, 13, 14, 0, 0, 15, 16, 17, 18, 0, 19, 20, 21, 22, 23,
     24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 30, 34, 30, 35, 36, 37, 38, 39, 30, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
     53, 54, 55, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 56, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 57, 58, 59, 60,
@@ -2483,7 +2483,7 @@ pub(super) static WITHOUT_ACCENT_INDEX: [u8; 14344] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 7, 7, 7, 202,
 ];
-pub(super) static WITHOUT_ACCENT_BLOCKS: [u16; 12992] = [
+static WITHOUT_ACCENT_BLOCKS: [u16; 12992] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -3297,7 +3297,7 @@ pub(super) static WITHOUT_ACCENT_BLOCKS: [u16; 12992] = [
     65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ];
-pub(super) static WITHOUT_ACCENT_TARGETS: [char; 1185] = [
+static WITHOUT_ACCENT_TARGETS: [char; 1185] = [
     '\u{3B}', '\u{3C}', '\u{3D}', '\u{3E}', '\u{41}', '\u{42}', '\u{43}', '\u{44}',
     '\u{45}', '\u{46}', '\u{47}', '\u{48}', '\u{49}', '\u{4A}', '\u{4B}', '\u{4C}',
     '\u{4D}', '\u{4E}', '\u{4F}', '\u{50}', '\u{52}', '\u{53}', '\u{54}', '\u{55}',

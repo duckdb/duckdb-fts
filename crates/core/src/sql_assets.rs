@@ -57,9 +57,8 @@ templates! {
     INSERT_TOKEN_DOCS_CTE = "maintenance/insert_token_docs_cte.sql";
     TOKENIZE_INSERTED_FIELD = "maintenance/tokenize_inserted_field.sql";
     TOKENIZE_INSERTED_POSITIONAL_FIELD = "maintenance/tokenize_inserted_positional_field.sql";
-    LAYERED_INSERT_TOKEN_CTES = "maintenance/layered_insert_token_ctes.sql";
+    INSERT_TOKEN_CTES = "maintenance/insert_token_ctes.sql";
     INSERT_TRIGGERS = "maintenance/insert_triggers.sql";
-    CLUSTERED_INSERT_TOKEN_CTES = "maintenance/clustered_insert_token_ctes.sql";
     CLUSTERED_INSERT_TRIGGERS = "maintenance/clustered_insert_triggers.sql";
     TOKENIZE_DELETED_FIELD = "maintenance/tokenize_deleted_field.sql";
     DELETE_TOKEN_CTES = "maintenance/delete_token_ctes.sql";

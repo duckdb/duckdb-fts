@@ -151,11 +151,7 @@ impl PhaseScript<'_> {
 
     fn insert_triggers(&self) -> Result<Sql> {
         let fields_query = self.inserted_fields_query(false)?;
-        let token_ctes = self.insert_token_ctes(
-            sql_assets::LAYERED_INSERT_TOKEN_CTES,
-            &fields_query,
-            TokenProjection::DocidFieldid,
-        )?;
+        let token_ctes = self.insert_token_ctes(&fields_query, TokenProjection::DocidFieldid)?;
         let none = Sql::default();
 
         self.render_insert_triggers(
@@ -175,11 +171,7 @@ impl PhaseScript<'_> {
 
     fn layered_insert_triggers(&self) -> Result<Sql> {
         let fields_query = self.inserted_fields_query(true)?;
-        let token_ctes = self.insert_token_ctes(
-            sql_assets::LAYERED_INSERT_TOKEN_CTES,
-            &fields_query,
-            TokenProjection::DocidFieldidPosition,
-        )?;
+        let token_ctes = self.insert_token_ctes(&fields_query, TokenProjection::DocidFieldidPosition)?;
 
         let new_terms_triggers =
             self.render_triggers(&triggers::LAYERED_INSERT_NEW_TERMS, &[("token_ctes", &token_ctes)])?;
@@ -222,11 +214,7 @@ impl PhaseScript<'_> {
 
     fn clustered_insert_triggers(&self) -> Result<Sql> {
         let fields_query = self.inserted_fields_query(false)?;
-        let token_ctes = self.insert_token_ctes(
-            sql_assets::CLUSTERED_INSERT_TOKEN_CTES,
-            &fields_query,
-            TokenProjection::DocidFieldid,
-        )?;
+        let token_ctes = self.insert_token_ctes(&fields_query, TokenProjection::DocidFieldid)?;
 
         self.render_insert_triggers(
             &triggers::CLUSTERED_INSERT,
@@ -287,8 +275,8 @@ impl PhaseScript<'_> {
         Ok(Sql::join(&queries, " UNION ALL "))
     }
 
-    fn insert_token_ctes(&self, template: Template, fields_query: &Sql, projection: TokenProjection) -> Result<Sql> {
-        template.render(&[
+    fn insert_token_ctes(&self, fields_query: &Sql, projection: TokenProjection) -> Result<Sql> {
+        sql_assets::INSERT_TOKEN_CTES.render(&[
             ("new_docs_cte", &self.new_docs_with_existing_ids()?),
             ("union_fields_query", fields_query),
             ("analyzed_tokens", &self.analyzer.token_stream(projection)?),
