@@ -1,0 +1,9 @@
+[package]
+name = "fts_core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

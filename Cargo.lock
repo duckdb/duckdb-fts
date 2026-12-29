@@ -47,6 +47,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fts_core"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "fts_snowball"
 version = "0.1.0"
 dependencies = [
