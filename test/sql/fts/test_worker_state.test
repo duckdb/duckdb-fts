@@ -1,0 +1,73 @@
+# name: test/sql/fts/test_worker_state.test
+# description: Stemmers and ignore patterns that differ per row, and results that do not depend on the threads
+# group: [fts]
+
+require fts
+
+require skip_reload
+
+require no_alternative_verify
+
+statement ok
+CREATE TABLE words AS
+SELECT i,
+       ['generously', 'häuser', 'libroj', 'chevaux'][i % 4 + 1] || ',' || i || ';' || i % 10 AS body,
+       ['english', 'german', 'porter', 'none', 'french'][i % 5 + 1] AS stemmer,
+       [',', ';', '[,;]'][i % 3 + 1] AS separator
+FROM range(20000) r(i)
+
+statement ok
+PRAGMA verify_parallelism
+
+foreach threads 1 4
+
+statement ok
+SET threads={threads}
+
+# Every row compared with the same call with constants
+query II
+SELECT i, body
+FROM (SELECT *, body[: position(',' IN body) - 1] AS word FROM words)
+WHERE stem(word, stemmer) IS DISTINCT FROM CASE stemmer
+          WHEN 'english' THEN stem(word, 'english')
+          WHEN 'german' THEN stem(word, 'german')
+          WHEN 'porter' THEN stem(word, 'porter')
+          WHEN 'french' THEN stem(word, 'french')
+          ELSE word END
+----
+
+query II
+SELECT i, body
+FROM words
+WHERE fts_tokenize(body, 'regex', separator, true, true) IS DISTINCT FROM CASE separator
+          WHEN ',' THEN string_split(strip_accents(body), ',')
+          WHEN ';' THEN string_split(strip_accents(body), ';')
+          ELSE string_split(replace(strip_accents(body), ';', ','), ',') END
+----
+
+# Two stemmers and two patterns in the same query, each with a state of its own
+query IIII
+SELECT stem('generously', 'english') AS english,
+       stem('generously', 'porter') AS porter,
+       count(DISTINCT stem(body, 'english')) = count(DISTINCT body) AS stems,
+       sum(len(fts_tokenize(body, 'regex', ',', true, true)) + len(fts_tokenize(body, 'regex', '[,;]', true, true))) AS tokens
+FROM words
+----
+generous	gener	true	100000
+
+statement ok
+PRAGMA create_fts_index('words', 'i', 'body', stopwords='none', overwrite=true)
+
+query II
+SELECT list(term ORDER BY term), list(df ORDER BY term) FROM fts_main_words.dict
+----
+[chevaux, gener, hauser, libroj]	[5000, 5000, 5000, 5000]
+
+query I
+SELECT count(*)
+FROM words
+WHERE (fts_main_words.match_bm25(i, 'generous') IS NOT NULL) <> (i % 4 = 0)
+----
+0
+
+endloop

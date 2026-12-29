@@ -1,0 +1,87 @@
+# name: test/sql/fts/test_vector_layouts.test
+# description: The scalar functions read sequence, compressed, dictionary and constant vectors
+# group: [fts]
+
+require fts
+
+require skip_reload
+
+# range() produces sequence vectors
+query I
+SELECT fts_near_tf([1, 2], [7, 8], 2, i) FROM range(3) t(i)
+----
+0
+1
+1
+
+query I
+SELECT fts_near_tf([1, 2], [7, 8], i, 3) FROM range(4) t(i)
+----
+0
+1
+1
+0
+
+query I
+SELECT sum(fts_near_tf([i, i + 1], [7, 8], 2, 1)) FROM range(10000) t(i)
+----
+10000
+
+query I
+SELECT fts_render_highlight('hello', [0]::UINTEGER[], [1]::UINTEGER[], '<', '>', i::UINTEGER, 5, false, false, '')
+FROM range(3) t(i)
+----
+<h>ello
+ello
+llo
+
+# FSST vectors reach the functions compressed
+statement ok
+SET enable_fsst_vectors = true
+
+statement ok
+ATTACH '{TEST_DIR}/fts_fsst.db' AS compressed (STORAGE_VERSION 'v1.0.0')
+
+statement ok
+CREATE TABLE compressed.documents AS
+SELECT i AS id, 'some text about ducks number ' || i || ' running' AS body FROM range(20000) t(i)
+
+statement ok
+CHECKPOINT compressed
+
+query I
+SELECT count(*) > 0 FROM pragma_storage_info('compressed.documents') WHERE column_name = 'body' AND compression = 'FSST'
+----
+true
+
+query IIII
+SELECT sum(len(fts_tokenize(body, 'regex', '[0-9]+', true, true))),
+       sum(len(fts_tokenize_spans(body, 'regex', '[0-9]+', true, true))),
+       sum(len(fts_tokenize_opensearch_standard(body))),
+       count(DISTINCT stem(body, 'porter'))
+FROM compressed.documents
+----
+160000	160000	140000	20000
+
+query II
+SELECT count(*), count(DISTINCT fts_analyze_pattern(body, 'wildcard').lookup_literal)
+FROM compressed.documents
+WHERE id % 3 = 0
+----
+6667	6667
+
+query I
+SELECT count(DISTINCT fts_render_highlight(body, [0]::UINTEGER[], [4]::UINTEGER[], '<', '>', 0, 100, false, false, ''))
+FROM compressed.documents
+----
+20000
+
+statement ok
+PRAGMA create_fts_index('compressed.main.documents', 'id', 'body')
+
+query I
+SELECT id FROM compressed.documents WHERE compressed.fts_main_documents.match_bm25(id, 'duck') IS NOT NULL ORDER BY id LIMIT 3
+----
+0
+1
+2

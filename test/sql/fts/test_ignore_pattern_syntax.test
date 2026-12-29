@@ -1,0 +1,92 @@
+# name: test/sql/fts/test_ignore_pattern_syntax.test
+# description: The ignore pattern of the regex tokenizer has the syntax of RE2
+# group: [fts]
+
+require fts
+
+require no_alternative_verify
+
+statement ok
+CREATE MACRO tokens(s, pattern) AS fts_tokenize(s, 'regex', pattern, false, false)
+
+# Quoted text, and braces that are not a repetition
+query IIIII
+SELECT tokens('a.b.c d', '\Q.\E'), tokens('a+*b+c', '\Q+*\E'), tokens('a{b}c', '{|}'), tokens('a{,2}b', '{,2}'),
+       tokens('a{2b', '{2')
+----
+[a, b, c, d]	[a, b+c]	[a, b, c]	[a, b]	[a, b]
+
+# Classes have no set operators, '[' is literal, and a leading ']' too.
+query IIII
+SELECT tokens('a&b&&c', '[&&]+'), tokens('xay&z', '[a&&y]'), tokens('a~b[c', '[[~~]'), tokens('a]b[c', '[][]')
+----
+[a, b, c]	[x, '', '', z]	[a, b, c]	[a, b, c]
+
+# \d, \w, \s, \b and the POSIX classes know only ASCII; \p{..} knows Unicode.
+query IIIII
+SELECT tokens('a1٣b', '\d'), tokens('aéb_c', '\W'), tokens('aéb', '\w'), tokens('fooéBAR', '[^[:alpha:]]'),
+       tokens('éb', '\bb')
+----
+[a, ٣b]	[a, b_c]	['', é, '']	[foo, BAR]	[é, '']
+
+query III
+SELECT tokens('a1٣b', '\p{Nd}+'), tokens('αβ-γa', '\p{Greek}+'), tokens('aéb中', '[^\p{Latin}]')
+----
+[a, b]	['', -, a]	[aéb, '']
+
+# Whitespace always separates, but only ASCII whitespace, without the vertical tab.
+query I
+SELECT list(c ORDER BY c)
+FROM range(0, 12289) r(c)
+WHERE len(tokens('a' || chr(c::INTEGER) || 'b', 'zz')) > 1
+----
+[9, 10, 12, 13, 32]
+
+# Flags
+query IIII
+SELECT tokens('1ab2AB3aB4', '(?i)ab'), tokens('1Ab2AB3', '(?i:a)b'), tokens('1k2K3' || chr(8490) || '4', '(?i)k'),
+       tokens('aab', '(?U)a+')
+----
+[1, 2, 3, 4]	[1, 2AB3]	[1, 2, 3, 4]	['', '', b]
+
+# '.' does not match a newline unless told to.
+query II
+SELECT tokens('a' || chr(10) || 'b', '.'), tokens('a' || chr(10) || 'b', '(?s).+')
+----
+['', '', '', '']	['', '']
+
+# Groups, alternation and escapes
+query IIIII
+SELECT tokens('xay', '(a|b)'), tokens('foobar', '(?P<n>o+)'), tokens('a|b\c', '[|\\]'), tokens('aXbxc', '\x58|\x{78}'),
+       tokens('xaby', 'a)|(b')
+----
+[x, y]	[f, bar]	[a, b, c]	[a, b, c]	[x, '', y]
+
+# The first alternative that matches wins, not the longest.
+query II
+SELECT tokens('1abc2', 'a|abc'), tokens('1abc2', 'abc|a')
+----
+[1, bc2]	[1, 2]
+
+# An empty pattern splits off characters, and an anchor holds after every delimiter.
+query III
+SELECT tokens('aé b', ''), tokens('ab', '$'), tokens('foofoo bar', '^foo')
+----
+[a, é, ' ', b]	[ab, '']	['', '', '', bar]
+
+# The pattern of an index applies to its documents and to queries.
+statement ok
+CREATE TABLE docs AS SELECT 1 AS id, 'C++{x}Ab|9' AS body
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', stemmer='none', stopwords='none', ignore='\Q{\E|}|(?i)B\|')
+
+query I
+SELECT list(term ORDER BY term) FROM fts_main_docs.dict
+----
+[9, a, c++, x]
+
+query II
+SELECT fts_main_docs.match_bm25(id, 'zz{C++') IS NOT NULL, fts_main_docs.match_bm25(id, 'C') IS NOT NULL FROM docs
+----
+true	false

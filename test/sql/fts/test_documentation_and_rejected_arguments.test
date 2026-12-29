@@ -1,0 +1,72 @@
+# name: test/sql/fts/test_documentation_and_rejected_arguments.test
+# description: The functions are documented with examples that run, and reject a NUL in a stemmer name and \C in a pattern
+# group: [fts]
+
+require fts
+
+require skip_reload
+
+require no_alternative_verify
+
+query I
+SELECT function_name
+FROM duckdb_functions()
+WHERE extension_name = 'fts' AND (coalesce(description, '') = '' OR len(examples) = 0)
+----
+
+# The example of every scalar function gives a value.
+foreach function fts_analyze_pattern fts_near_tf fts_render_highlight fts_tokenize fts_tokenize_opensearch_standard fts_tokenize_spans stem
+
+statement ok
+SET VARIABLE example = (SELECT 'SELECT ' || examples[1] || ' AS result' FROM duckdb_functions() WHERE function_name = '{function}')
+
+query I
+SELECT result IS NOT NULL FROM query(getvariable('example'))
+----
+true
+
+endloop
+
+query I
+SELECT count(*) FROM duckdb_functions() WHERE extension_name = 'fts' AND function_type = 'scalar'
+----
+7
+
+# Pragmas cannot be called from a query, so their examples are repeated here.
+query I
+SELECT examples[1]
+FROM duckdb_functions()
+WHERE extension_name = 'fts' AND function_type = 'pragma'
+ORDER BY function_name
+----
+PRAGMA create_fts_boolean_query_macros('documents')
+PRAGMA create_fts_index('documents', 'id', 'title', 'body')
+PRAGMA drop_fts_index('documents')
+
+statement ok
+CREATE TABLE documents AS SELECT 1 AS id, 'Ducks' AS title, 'They quack' AS body
+
+statement ok
+PRAGMA create_fts_index('documents', 'id', 'title', 'body')
+
+statement ok
+PRAGMA drop_fts_index('documents')
+
+require json
+
+statement ok
+PRAGMA create_fts_index('documents', 'id', 'title', 'body', layered_search=true)
+
+statement ok
+PRAGMA create_fts_boolean_query_macros('documents')
+
+statement error
+SELECT stem('running', 'english' || chr(0) || 'x')
+----
+Invalid Input Error: Unrecognized stemmer 'english
+
+# \C is a byte, which could split a character.
+statement error
+SELECT fts_tokenize('ab', 'regex', '\C', false, false)
+----
+Invalid Input Error: invalid escape sequence: \C

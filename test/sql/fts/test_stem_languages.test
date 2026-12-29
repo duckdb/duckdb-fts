@@ -1,0 +1,86 @@
+# name: test/sql/fts/test_stem_languages.test
+# description: Stems of real words in every supported language
+# group: [fts]
+
+require fts
+
+statement ok
+CREATE TABLE words(language VARCHAR, word VARCHAR, expected VARCHAR)
+
+statement ok
+INSERT INTO words VALUES
+    ('arabic', 'الكتاب', 'كتاب'), ('arabic', 'يكتبون', 'يكتب'), ('arabic', 'المعلمون', 'معلم'),
+    ('armenian', 'աշխատանքը', 'աշխ'), ('armenian', 'ուսանողներ', 'ուսանող'), ('armenian', 'քաղաքներում', 'քաղ'),
+    ('basque', 'etxeetan', 'etxe'), ('basque', 'mendietara', 'mendi'), ('basque', 'liburuak', 'liburu'),
+    ('catalan', 'cançons', 'cançon'), ('catalan', 'treballadors', 'treball'), ('catalan', 'ràpidament', 'rapid'),
+    ('czech', 'knihami', 'knih'), ('czech', 'městech', 'měst'), ('czech', 'studentů', 'student'),
+    ('danish', 'undervisningen', 'undervisning'), ('danish', 'bøgerne', 'bøg'), ('danish', 'venlighed', 'ven'),
+    ('dutch', 'kinderen', 'kinder'), ('dutch', 'lopende', 'loop'), ('dutch', 'mogelijkheden', 'molijk'),
+    ('dutch_porter', 'kinderen', 'kinder'), ('dutch_porter', 'lopende', 'lopend'),
+    ('dutch_porter', 'mogelijkheden', 'mogelijk'),
+    ('english', 'generously', 'generous'), ('english', 'flies', 'fli'), ('english', 'skies', 'sky'),
+    ('esperanto', 'libroj', 'libr'), ('esperanto', 'belajn', 'bel'), ('esperanto', 'rapide', 'rapid'),
+    ('estonian', 'raamatutest', 'raama'), ('estonian', 'majades', 'maja'), ('estonian', 'lastega', 'last'),
+    ('finnish', 'taloissa', 'talo'), ('finnish', 'kirjoja', 'kirj'), ('finnish', 'juoksemassa', 'juoksem'),
+    ('french', 'continuellement', 'continuel'), ('french', 'chevaux', 'cheval'), ('french', 'mangerions', 'mang'),
+    ('german', 'häuser', 'haus'), ('german', 'freundlichkeiten', 'freundlich'), ('german', 'aufeinander', 'aufeinand'),
+    ('greek', 'βιβλία', 'βιβλ'), ('greek', 'δρόμους', 'δρομ'), ('greek', 'ανθρώπων', 'ανθρωπ'),
+    ('hindi', 'लड़कियाँ', 'लड़क'), ('hindi', 'किताबें', 'किताब'), ('hindi', 'करना', 'कर'),
+    ('hungarian', 'házakban', 'ház'), ('hungarian', 'könyvek', 'könyv'), ('hungarian', 'gyerekeknek', 'gyerek'),
+    ('indonesian', 'membacakan', 'baca'), ('indonesian', 'pekerjaan', 'kerja'), ('indonesian', 'bukunya', 'buku'),
+    ('irish', 'bhfuinneog', 'fuinneog'), ('irish', 'gcairde', 'cairde'), ('irish', 'dhéanamh', 'déan'),
+    ('italian', 'mangiando', 'mang'), ('italian', 'velocemente', 'veloc'), ('italian', 'abbandonata', 'abbandon'),
+    ('lithuanian', 'knygomis', 'knyg'), ('lithuanian', 'namuose', 'nam'), ('lithuanian', 'vaikams', 'vaik'),
+    ('nepali', 'किताबहरू', 'किताब'), ('nepali', 'घरमा', 'घर'), ('nepali', 'मान्छेहरूलाई', 'मान्'),
+    ('norwegian', 'undervisningen', 'undervisning'), ('norwegian', 'bøkene', 'bøk'), ('norwegian', 'vennlighet', 'venn'),
+    ('persian', 'دانشجویان', 'دانشجو'), ('persian', 'بزرگترین', 'بزرگ'),
+    ('persian', 'کتاب' || chr(8204) || 'ها', 'کتاب'),
+    ('polish', 'książkami', 'książk'), ('polish', 'kobietach', 'kobiet'), ('polish', 'czytałem', 'czyt'),
+    ('porter', 'generously', 'gener'), ('porter', 'flies', 'fli'), ('porter', 'relational', 'relat'),
+    ('portuguese', 'rapidamente', 'rapid'), ('portuguese', 'canções', 'cançõ'),
+    ('portuguese', 'trabalhadores', 'trabalh'),
+    ('romanian', 'copiilor', 'cop'), ('romanian', 'cărțile', 'cărț'), ('romanian', 'frumoasele', 'frumoas'),
+    ('russian', 'книгами', 'книг'), ('russian', 'красивейший', 'красив'), ('russian', 'читавшая', 'чита'),
+    ('serbian', 'knjigama', 'knjig'), ('serbian', 'lepota', 'lepot'), ('serbian', 'читање', 'čitanj'),
+    ('sesotho', 'dibuka', 'dibuk'), ('sesotho', 'bana', 'ban'), ('sesotho', 'rutang', 'rut'),
+    ('spanish', 'canciones', 'cancion'), ('spanish', 'rápidamente', 'rapid'), ('spanish', 'trabajadores', 'trabaj'),
+    ('swedish', 'undervisningen', 'undervisning'), ('swedish', 'böckerna', 'böck'), ('swedish', 'vänlighet', 'vän'),
+    ('tamil', 'புத்தகங்கள்', 'புத்தகம்'), ('tamil', 'மரங்களை', 'மரங்'), ('tamil', 'வீட்டில்', 'வீடு'),
+    ('turkish', 'kitaplarımız', 'kitap'), ('turkish', 'evlerinden', 'ev'), ('turkish', 'çocuklar', 'çocuk'),
+    ('yiddish', 'ביכער', 'ביכ'), ('yiddish', 'קינדער', 'קינד'), ('yiddish', 'געשריבן', 'שרײב')
+
+query II
+SELECT count(DISTINCT language), count(*) FROM words
+----
+36	108
+
+query IIII
+SELECT language, word, expected, stem(word, language)
+FROM words
+WHERE stem(word, language) IS DISTINCT FROM expected
+----
+
+# The codes of the languages are names too.
+statement ok
+CREATE TABLE codes(language VARCHAR, codes VARCHAR[])
+
+statement ok
+INSERT INTO codes VALUES
+    ('arabic', ['ar', 'ara']), ('armenian', ['hy', 'hye', 'arm']), ('basque', ['eu', 'eus', 'baq']),
+    ('catalan', ['ca', 'cat']), ('czech', ['cs', 'ces', 'cze']), ('danish', ['da', 'dan']),
+    ('dutch', ['nl', 'nld', 'dut']), ('english', ['en', 'eng']), ('esperanto', ['eo', 'epo']),
+    ('estonian', ['et', 'est']), ('finnish', ['fi', 'fin']), ('french', ['fr', 'fra', 'fre']),
+    ('german', ['de', 'deu', 'ger']), ('greek', ['el', 'ell', 'gre']), ('hindi', ['hi', 'hin']),
+    ('hungarian', ['hu', 'hun']), ('indonesian', ['id', 'ind']), ('irish', ['ga', 'gle']), ('italian', ['it', 'ita']),
+    ('lithuanian', ['lt', 'lit']), ('nepali', ['ne', 'nep']), ('norwegian', ['no', 'nor']),
+    ('persian', ['fa', 'fas']), ('polish', ['pl', 'pol']), ('portuguese', ['pt', 'por']),
+    ('romanian', ['ro', 'ron', 'rum']), ('russian', ['ru', 'rus']), ('serbian', ['sr', 'srp']),
+    ('sesotho', ['st', 'sot']), ('spanish', ['es', 'spa', 'esl']), ('swedish', ['sv', 'swe']), ('tamil', ['ta', 'tam']),
+    ('turkish', ['tr', 'tur']), ('yiddish', ['yi', 'yid'])
+
+query III
+SELECT language, code, word
+FROM (SELECT language, unnest(codes) AS code FROM codes)
+JOIN words USING (language)
+WHERE TRY(stem(word, code)) IS DISTINCT FROM expected
+----
