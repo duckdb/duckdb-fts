@@ -1,0 +1,10 @@
+[package]
+name = "fts_snowball"
+description = "Snowball stemmers generated from the upstream algorithms"
+version.workspace = true
+edition.workspace = true
+license = "BSD-3-Clause"
+publish.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

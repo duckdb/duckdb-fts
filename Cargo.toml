@@ -1,0 +1,15 @@
+[workspace]
+members = ["crates/snowball"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[profile.release]
+lto = true
+strip = true

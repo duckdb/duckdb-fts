@@ -1,5 +1,9 @@
+/target
+build
+configure
 .cache/
 .idea/
-build/
+.DS_Store
 duckdb_unittest_tempdir/
-
+duckdb_benchmark_data/
+__pycache__
