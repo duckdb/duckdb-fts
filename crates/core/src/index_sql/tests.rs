@@ -51,6 +51,10 @@ fn all_configs() -> Vec<IndexConfig> {
     configs
 }
 
+fn drop_triggers_sql(input_table: &TableName) -> String {
+    triggers::drop_triggers(&IndexNames::new(input_table)).into_string()
+}
+
 /// The quoted names that follow a phrase in a script without quotes in its names.
 fn names_after<'a>(sql: &'a str, phrase: &str) -> Vec<&'a str> {
     let occurrences = sql.split(phrase).skip(1);
@@ -173,6 +177,17 @@ fn drop_statements_quote_and_qualify_names() {
         r#"DROP TRIGGER IF EXISTS "__fts_fts_s_a""b_ai_00_docs" ON "my.db"."s"."a""b";"#
     );
     assert!(sql.ends_with(r#""__fts_fts_s_a""b_ad_40_stats" ON "my.db"."s"."a""b";"#));
+}
+
+#[test]
+fn the_triggers_are_dropped_before_the_index() {
+    let table = sample_config().input_table;
+    let drop_schema = r#"DROP SCHEMA "fts_main_docs" CASCADE;"#;
+    assert_eq!(drop_index_sql(&table, false), drop_schema);
+    assert_eq!(
+        drop_index_sql(&table, true),
+        format!("{}\n{drop_schema}", drop_triggers_sql(&table))
+    );
 }
 
 #[test]

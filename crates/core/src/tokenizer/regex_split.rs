@@ -13,14 +13,6 @@ pub struct Splitter {
     delimiter: Regex,
 }
 
-/// Iterator over the byte ranges of the tokens.
-pub struct Tokens<'s, 't> {
-    splitter: &'s Splitter,
-    text: &'t str,
-    position: usize,
-    done: bool,
-}
-
 impl Splitter {
     pub fn new(ignore: &str) -> Result<Self, Error> {
         let delimiter = Regex::new(&format!("({ignore})|\\s+"))?;
@@ -36,6 +28,14 @@ impl Splitter {
             done: false,
         }
     }
+}
+
+/// Iterator over the byte ranges of the tokens.
+pub struct Tokens<'s, 't> {
+    splitter: &'s Splitter,
+    text: &'t str,
+    position: usize,
+    done: bool,
 }
 
 impl Tokens<'_, '_> {

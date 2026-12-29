@@ -52,9 +52,15 @@ pub fn structured_query_macros_sql(input_table: &TableName) -> Result<String> {
     Ok(search::structured_query_macros(&names)?.into_string())
 }
 
-/// The script that drops the triggers of any index on a table.
-pub fn drop_triggers_sql(input_table: &TableName) -> String {
-    triggers::drop_triggers(&IndexNames::new(input_table)).into_string()
+/// The script that drops an index, and the triggers of any index on the table if `drop_triggers` is set.
+pub fn drop_index_sql(input_table: &TableName, drop_triggers: bool) -> String {
+    let names = IndexNames::new(input_table);
+    let drop_schema = Sql::trusted(format!("DROP SCHEMA {} CASCADE;", names.fts_schema));
+    if drop_triggers {
+        Sql::join(&[triggers::drop_triggers(&names), drop_schema], "\n").into_string()
+    } else {
+        drop_schema.into_string()
+    }
 }
 
 #[cfg(test)]

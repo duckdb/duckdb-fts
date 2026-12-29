@@ -24,6 +24,7 @@ impl Normalization {
         if self.changes_nothing() {
             return Cow::Borrowed(text);
         }
+
         let (normalized, ()) = Rewriter::rewrite(self, text);
         Cow::Owned(normalized)
     }

@@ -49,19 +49,33 @@ struct Scope {
     sequence: Vec<Term>,
 }
 
+impl Scope {
+    fn end_branch(&mut self) {
+        let sequence = mem::take(&mut self.sequence);
+        self.branches.push(Term::concat(sequence));
+    }
+
+    fn into_term(mut self) -> Term {
+        self.end_branch();
+        let term = Term::alternate(self.branches);
+
+        if self.captures {
+            Term {
+                node: Node::Capture(Box::new(term.node)),
+                depth: term.depth + 1,
+                ..term
+            }
+        } else {
+            term
+        }
+    }
+}
+
 struct Term {
     node: Node,
     depth: u32,
     /// How often nested counted repetitions copy the innermost node.
     copies: u32,
-}
-
-struct Parser<'p> {
-    pattern: &'p str,
-    position: usize,
-    flags: Flags,
-    scope: Scope,
-    outer: Vec<Scope>,
 }
 
 impl From<Node> for Term {
@@ -119,26 +133,12 @@ impl Term {
     }
 }
 
-impl Scope {
-    fn end_branch(&mut self) {
-        let sequence = mem::take(&mut self.sequence);
-        self.branches.push(Term::concat(sequence));
-    }
-
-    fn into_term(mut self) -> Term {
-        self.end_branch();
-        let term = Term::alternate(self.branches);
-
-        if self.captures {
-            Term {
-                node: Node::Capture(Box::new(term.node)),
-                depth: term.depth + 1,
-                ..term
-            }
-        } else {
-            term
-        }
-    }
+struct Parser<'p> {
+    pattern: &'p str,
+    position: usize,
+    flags: Flags,
+    scope: Scope,
+    outer: Vec<Scope>,
 }
 
 impl<'p> Parser<'p> {
