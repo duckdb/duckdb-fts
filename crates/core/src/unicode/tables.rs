@@ -2,7 +2,7 @@
 // Character properties: Unicode 17.0.0. Normalization: Unicode 15.1.0.
 // See https://www.unicode.org/terms_of_use.html.
 
-use super::char_map::CharMap;
+use super::{char_map::CharMap, char_table::CharTable};
 
 pub(super) const SCRIPT_MASK: u8 = 0x03;
 pub(super) const SCRIPT_HAN: u8 = 0x01;
@@ -15,8 +15,8 @@ pub(super) const PUNCTUATION: u8 = 0x20;
 pub(super) const COMBINING_MARK: u8 = 0x40;
 pub(super) const EMOJI: u8 = 0x80;
 
-pub(super) const PROPERTY_SHIFT: u32 = 7;
-pub(super) static PROPERTY_INDEX: [u8; 7172] = [
+pub(super) const PROPERTIES: CharTable<u8> = CharTable { shift: 7, index: &PROPERTIES_INDEX, blocks: &PROPERTIES_BLOCKS };
+pub(super) static PROPERTIES_INDEX: [u8; 7172] = [
     0, 1, 2, 2, 2, 3, 4, 5, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
     29, 30, 2, 2, 31, 32, 33, 34, 35, 2, 2, 2, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 2, 50, 2, 2, 51, 52,
     53, 54, 55, 56, 57, 57, 58, 59, 57, 60, 57, 61, 62, 63, 64, 65, 57, 57, 66, 67, 57, 57, 68, 57, 2, 69, 70, 71, 72, 73, 74, 75,
@@ -243,7 +243,7 @@ pub(super) static PROPERTY_INDEX: [u8; 7172] = [
     57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57, 57,
     57, 57, 243, 244,
 ];
-pub(super) static PROPERTY_BLOCKS: [u8; 31360] = [
+pub(super) static PROPERTIES_BLOCKS: [u8; 31360] = [
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x10, 0x10, 0x10, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x20, 0x20, 0x20, 0x00, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x00, 0x20, 0x20, 0x20, 0x20,
     0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x20, 0x20, 0x00, 0x00, 0x00, 0x20, 0x20, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04,
@@ -1554,9 +1554,7 @@ pub(super) static PROPERTY_BLOCKS: [u8; 31360] = [
 ];
 
 pub(super) const LOWERCASE: CharMap = CharMap {
-    shift: 6,
-    index: &LOWERCASE_INDEX,
-    blocks: &LOWERCASE_BLOCKS,
+    entries: CharTable { shift: 6, index: &LOWERCASE_INDEX, blocks: &LOWERCASE_BLOCKS },
     targets: &LOWERCASE_TARGETS,
 };
 pub(super) static LOWERCASE_INDEX: [u8; 1957] = [
@@ -2031,9 +2029,7 @@ pub(super) static LOWERCASE_TARGETS: [char; 1424] = [
 ];
 
 pub(super) const WITHOUT_ACCENT: CharMap = CharMap {
-    shift: 6,
-    index: &WITHOUT_ACCENT_INDEX,
-    blocks: &WITHOUT_ACCENT_BLOCKS,
+    entries: CharTable { shift: 6, index: &WITHOUT_ACCENT_INDEX, blocks: &WITHOUT_ACCENT_BLOCKS },
     targets: &WITHOUT_ACCENT_TARGETS,
 };
 pub(super) static WITHOUT_ACCENT_INDEX: [u8; 14344] = [

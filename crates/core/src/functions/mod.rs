@@ -11,6 +11,7 @@ use duckdb_neo::{
 };
 
 mod highlight;
+mod last_used;
 mod near;
 mod pattern;
 mod stem;

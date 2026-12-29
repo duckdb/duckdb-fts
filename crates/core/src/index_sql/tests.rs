@@ -240,7 +240,7 @@ proptest! {
         let sql = create_index_sql(&config, true).unwrap();
         let fields = format!(
             "INSERT INTO {}.fields VALUES (0, {});",
-            config.input_table.quoted_fts_schema(),
+            config.input_table.fts_schema_sql(),
             crate::quote::quote_literal(&column),
         );
         prop_assert!(sql.contains(&fields));

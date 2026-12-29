@@ -17,6 +17,13 @@ pub(super) fn zero_field_lengths(field_count: usize) -> Sql {
     field_list(field_count, |_| "0::BIGINT".to_owned())
 }
 
+pub(super) fn total_field_length(field_id: usize) -> String {
+    format!(
+        "coalesce(sum(list_extract(docs.field_lens, {})), 0)::HUGEINT",
+        field_id + 1
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

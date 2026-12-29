@@ -1,6 +1,6 @@
 use super::tables::{
-    ALPHABETIC, COMBINING_MARK, DECIMAL_NUMBER, EMOJI, PROPERTY_BLOCKS, PROPERTY_INDEX, PROPERTY_SHIFT, PUNCTUATION,
-    SCRIPT_HAN, SCRIPT_HIRAGANA, SCRIPT_KATAKANA, SCRIPT_MASK, WHITESPACE,
+    ALPHABETIC, COMBINING_MARK, DECIMAL_NUMBER, EMOJI, PROPERTIES, PUNCTUATION, SCRIPT_HAN, SCRIPT_HIRAGANA,
+    SCRIPT_KATAKANA, SCRIPT_MASK, WHITESPACE,
 };
 
 /// The scripts that tokenization treats specially.
@@ -19,13 +19,7 @@ pub struct CharProperties(u8);
 impl CharProperties {
     #[inline]
     pub fn of(c: char) -> Self {
-        let codepoint = c as usize;
-        let Some(&block) = PROPERTY_INDEX.get(codepoint >> PROPERTY_SHIFT) else {
-            return Self(0);
-        };
-
-        let offset = codepoint & ((1 << PROPERTY_SHIFT) - 1);
-        Self(PROPERTY_BLOCKS[(usize::from(block) << PROPERTY_SHIFT) | offset])
+        Self(PROPERTIES.get(c))
     }
 
     #[inline]

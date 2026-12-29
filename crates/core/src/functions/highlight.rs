@@ -71,6 +71,14 @@ fn window(text: &str, from: u32, to: u32) -> Span {
     Span { start, end }
 }
 
+fn clip_span(text: &str, window: Span, start: u32, end: u32) -> Option<Span> {
+    let span = Span {
+        start: text.floor_char_boundary(start as usize).max(window.start),
+        end: text.floor_char_boundary(end as usize).min(window.end),
+    };
+    (span.start < span.end).then_some(span)
+}
+
 /// The non-empty parts of the spans inside the window; a span with a NULL bound marks nothing.
 fn clip_spans<'a, R>(text: &str, window: Span, starts: Elements<'a, R>, ends: Elements<'a, R>) -> Vec<Span>
 where
@@ -79,13 +87,7 @@ where
     starts
         .iter()
         .zip(ends.iter())
-        .filter_map(|(start, end)| {
-            let span = Span {
-                start: text.floor_char_boundary(*start? as usize).max(window.start),
-                end: text.floor_char_boundary(*end? as usize).min(window.end),
-            };
-            (span.start < span.end).then_some(span)
-        })
+        .filter_map(|(start, end)| clip_span(text, window, *start?, *end?))
         .collect()
 }
 
@@ -226,11 +228,7 @@ mod tests {
             let window = window(&text, from, to);
             let spans = spans
                 .into_iter()
-                .map(|(start, end)| span(
-                    text.floor_char_boundary(start as usize).max(window.start),
-                    text.floor_char_boundary(end as usize).min(window.end),
-                ))
-                .filter(|span| span.start < span.end)
+                .filter_map(|(start, end)| clip_span(&text, window, start, end))
                 .collect();
 
             let rendered = render(&text, window, spans, MARKERS).concat();

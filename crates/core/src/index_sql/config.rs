@@ -7,6 +7,10 @@ use crate::TableName;
 /// The name that stands for no stemming.
 pub const NO_STEMMER: &str = "none";
 
+/// The names of the stopword lists that are not tables.
+pub const NO_STOPWORDS: &str = "none";
+pub const ENGLISH_STOPWORDS: &str = "english";
+
 /// What to index and how, as given to `PRAGMA create_fts_index`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexConfig {
@@ -50,6 +54,8 @@ pub enum Tokenizer {
 }
 
 impl Tokenizer {
+    const ALL: [Self; 2] = [Self::Regex, Self::OpenSearchStandard];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Regex => "regex",
@@ -62,13 +68,15 @@ impl FromStr for Tokenizer {
     type Err = Error;
 
     fn from_str(name: &str) -> Result<Self, Error> {
-        match name {
-            "regex" => Ok(Self::Regex),
-            "opensearch_standard" => Ok(Self::OpenSearchStandard),
-            _ => Err(Error::invalid_input(format!(
-                "Unrecognized tokenizer '{name}'. Supported tokenizers are: ['regex', 'opensearch_standard']"
-            ))),
-        }
+        Self::ALL
+            .into_iter()
+            .find(|tokenizer| tokenizer.as_str() == name)
+            .ok_or_else(|| {
+                Error::invalid_input(format!(
+                    "Unrecognized tokenizer '{name}'. Supported tokenizers are: ['{}']",
+                    Self::ALL.map(Self::as_str).join("', '")
+                ))
+            })
     }
 }
 
@@ -78,7 +86,7 @@ mod tests {
 
     #[test]
     fn tokenizer_names_round_trip() {
-        for tokenizer in [Tokenizer::Regex, Tokenizer::OpenSearchStandard] {
+        for tokenizer in Tokenizer::ALL {
             assert_eq!(tokenizer.as_str().parse::<Tokenizer>().unwrap(), tokenizer);
         }
         assert_eq!(

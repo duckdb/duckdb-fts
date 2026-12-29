@@ -17,10 +17,10 @@ use duckdb_neo::{
     vector::{Unknown, Vector, VectorReader},
 };
 
-use super::{TextReader, flatten_arguments, positional, signature};
+use super::{TextReader, flatten_arguments, last_used::LastUsed, positional, signature};
 use crate::{
     index_sql::Tokenizer,
-    tokenizer::{OpenSearchTokens, Splitter, SplitterCache},
+    tokenizer::{OpenSearchTokens, Splitter},
     unicode::Normalization,
 };
 
@@ -81,6 +81,15 @@ impl<'a> Arguments<'a> {
             },
             ignore: (tokenizer != Tokenizer::OpenSearchStandard.as_str()).then_some(ignore),
         }))
+    }
+}
+
+impl Row<'_> {
+    fn splitter<'s>(&self, splitters: &'s mut LastUsed<Splitter>) -> Result<Option<&'s Splitter>> {
+        match self.ignore {
+            Some(ignore) => Ok(Some(splitters.get(ignore, Splitter::new)?)),
+            None => Ok(None),
+        }
     }
 }
 
@@ -157,7 +166,7 @@ struct Tokenize(Output);
 
 fn tokenize(
     vectors: &VectorCollection,
-    splitters: &mut SplitterCache,
+    splitters: &mut LastUsed<Splitter>,
     output: &mut Vector<'_, List<String>>,
 ) -> Result<()> {
     let arguments = Arguments::new(vectors)?;
@@ -169,7 +178,7 @@ fn tokenize(
             continue;
         };
 
-        let splitter = row.ignore.map(|ignore| splitters.get(ignore)).transpose()?;
+        let splitter = row.splitter(splitters)?;
         tokenized.push(row.normalization.apply(row.text), splitter);
     }
     tokenized.write(output)
@@ -177,7 +186,7 @@ fn tokenize(
 
 fn tokenize_with_offsets(
     vectors: &VectorCollection,
-    splitters: &mut SplitterCache,
+    splitters: &mut LastUsed<Splitter>,
     output: &mut Vector<'_, List<TokenSpan>>,
 ) -> Result<()> {
     let arguments = Arguments::new(vectors)?;
@@ -190,7 +199,7 @@ fn tokenize_with_offsets(
             continue;
         };
 
-        let splitter = row.ignore.map(|ignore| splitters.get(ignore)).transpose()?;
+        let splitter = row.splitter(splitters)?;
         let (text, offsets) = row.normalization.apply_with_offsets(row.text);
         tokenized.push(text, splitter);
 
@@ -216,20 +225,20 @@ fn tokenize_opensearch(vectors: &mut VectorCollection, output: &mut Vector<'_, L
 }
 
 impl ScalarInitCallbacks for Tokenize {
-    fn init(&self, _context: &Context, _input: ScalarInitInput<'_, Self>) -> Result<SplitterCache> {
-        Ok(SplitterCache::default())
+    fn init(&self, _context: &Context, _input: ScalarInitInput<'_, Self>) -> Result<LastUsed<Splitter>> {
+        Ok(LastUsed::default())
     }
 }
 
 impl ScalarCallbacks for Tokenize {
     type BindData = ();
-    type InitData = SplitterCache;
+    type InitData = LastUsed<Splitter>;
 
     fn exec(
         &self,
         _context: &Context,
         _input: ScalarExecInput<'_, Self>,
-        init_data: Option<&mut SplitterCache>,
+        init_data: Option<&mut LastUsed<Splitter>>,
         vectors: &mut VectorCollection,
         output: Vector<'_, Unknown>,
     ) -> Result<()> {

@@ -11,7 +11,7 @@ mod triggers;
 
 use duckdb_neo::Result;
 
-pub use self::config::{IndexConfig, NO_STEMMER, Stopwords, Tokenizer};
+pub use self::config::{ENGLISH_STOPWORDS, IndexConfig, NO_STEMMER, NO_STOPWORDS, Stopwords, Tokenizer};
 use self::{analysis::Analyzer, names::IndexNames};
 use crate::{TableName, sql_assets, sql_template::Sql};
 

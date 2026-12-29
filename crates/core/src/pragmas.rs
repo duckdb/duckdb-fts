@@ -15,12 +15,9 @@ use duckdb_neo::{
 use crate::{
     TableName,
     catalog::{Catalog, Column},
-    index_sql::{self, IndexConfig, Stopwords, Tokenizer},
+    index_sql::{self, ENGLISH_STOPWORDS, IndexConfig, NO_STOPWORDS, Stopwords, Tokenizer},
+    tokenizer::DEFAULT_IGNORE,
 };
-
-const ENGLISH_STOPWORDS: &str = "english";
-const NO_STOPWORDS: &str = "none";
-const DEFAULT_IGNORE: &str = r#"[0-9!@#$%^&*()_+={}\[\]:;<>,.?~\\/\|''"`-]+"#;
 
 const TEXT_OPTIONS: [&str; 4] = ["stemmer", "tokenizer", "stopwords", "ignore"];
 const BOOLEAN_OPTIONS: [&str; 6] = [
@@ -259,7 +256,7 @@ fn drop_index(catalog: &Catalog<'_>, arguments: &Arguments<'_>) -> Result<String
     let table = catalog.resolve(&arguments.text(0)?)?;
     require_index(catalog, &table)?;
 
-    let drop_schema = format!("DROP SCHEMA {} CASCADE;", table.quoted_fts_schema());
+    let drop_schema = format!("DROP SCHEMA {} CASCADE;", table.fts_schema_sql());
     if catalog.table_exists(&table)? && catalog.supports_triggers(table.catalog.as_deref())? {
         Ok(format!("{}\n{drop_schema}", index_sql::drop_triggers_sql(&table)))
     } else {

@@ -163,14 +163,18 @@ def render_array(name, element_type, values, per_line, render):
     return lines
 
 
+def render_char_table(shift, prefix):
+    return f"CharTable {{ shift: {shift}, index: &{prefix}_INDEX, blocks: &{prefix}_BLOCKS }}"
+
+
 def render_properties(ranges):
     values = [0] * (max(last for _, last, _ in ranges) + 1)
     for first, last, property_mask in ranges:
         values[first : last + 1] = [property_mask] * (last - first + 1)
     shift, index, blocks = build_two_stage(values, 1)
-    lines = [f"pub(super) const PROPERTY_SHIFT: u32 = {shift};"]
-    lines += render_array("PROPERTY_INDEX", "u8", index, 32, str)
-    lines += render_array("PROPERTY_BLOCKS", "u8", blocks, 24, lambda value: f"0x{value:02X}")
+    lines = [f"pub(super) const PROPERTIES: CharTable<u8> = {render_char_table(shift, 'PROPERTIES')};"]
+    lines += render_array("PROPERTIES_INDEX", "u8", index, 32, str)
+    lines += render_array("PROPERTIES_BLOCKS", "u8", blocks, 24, lambda value: f"0x{value:02X}")
     return lines, len(index) + len(blocks)
 
 
@@ -184,9 +188,7 @@ def render_char_map(name, mapping):
     shift, index, blocks = build_two_stage(values, 2)
     lines = [
         f"pub(super) const {name}: CharMap = CharMap {{",
-        f"    shift: {shift},",
-        f"    index: &{name}_INDEX,",
-        f"    blocks: &{name}_BLOCKS,",
+        f"    entries: {render_char_table(shift, name)},",
         f"    targets: &{name}_TARGETS,",
         "};",
     ]
@@ -273,7 +275,7 @@ def main():
         f"// Character properties: Unicode {CLASSIFIER_VERSION}. Normalization: Unicode {NORMALIZATION_VERSION}.",
         "// See https://www.unicode.org/terms_of_use.html.",
         "",
-        "use super::char_map::CharMap;",
+        "use super::{char_map::CharMap, char_table::CharTable};",
         "",
         *render_masks(),
         "",

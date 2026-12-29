@@ -36,7 +36,7 @@ impl Sql {
     }
 
     pub(crate) fn boolean(value: bool) -> Self {
-        Self(if value { "true" } else { "false" }.into())
+        Self(value.to_string().into())
     }
 
     /// Takes the text as it is, so it must not contain unquoted user input.
