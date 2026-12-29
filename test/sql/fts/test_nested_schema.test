@@ -45,12 +45,12 @@ CREATE TABLE db.child.docs AS SELECT 2 AS id, 'otherterm' AS body
 statement error
 PRAGMA create_fts_index('db.parent.child.docs', 'id', 'body', stemmer='none', stopwords='none')
 ----
-FTS does not support nested schemas yet
+A qualified name must have between one and three parts
 
 statement error
 PRAGMA create_fts_index('db.child.docs', 'id', 'body', stopwords='db.parent.child.docs')
 ----
-FTS does not support nested schemas yet
+A qualified name must have between one and three parts
 
 statement ok
 PRAGMA create_fts_index('db.child.docs', 'id', 'body', stemmer='none', stopwords='none')
@@ -59,7 +59,7 @@ PRAGMA create_fts_index('db.child.docs', 'id', 'body', stemmer='none', stopwords
 statement error
 PRAGMA drop_fts_index('db.parent.child.docs')
 ----
-FTS does not support nested schemas yet
+A qualified name must have between one and three parts
 
 query I
 SELECT term FROM db.fts_child_docs.dict

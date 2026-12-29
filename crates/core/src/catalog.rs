@@ -4,6 +4,7 @@ use duckdb_neo::{
     Parameters, Result,
     connection::Connection,
     error::{DuckDBError, Error},
+    qualified_name::QualifiedName,
 };
 
 use crate::{TableName, quote::quote_literal};
@@ -149,30 +150,35 @@ impl<'c> Catalog<'c> {
 
     /// The table a possibly qualified name refers to, completed with the default schema.
     pub fn resolve(&self, text: &str) -> Result<TableName> {
-        let mut parts = split_name(text)?;
-        if parts.len() > 3 {
-            return Err(nested_schema(text));
-        }
-
-        let name = parts.pop().expect("a name has at least one part");
-        let Some(schema) = parts.pop() else {
-            return Ok(TableName {
-                catalog: None,
-                schema: self.default_schema()?,
-                name,
-            });
-        };
-        let catalog = parts.pop();
+        let name = QualifiedName::from_sql(text).map_err(without_error_type)?.get_view()?;
 
         // a.b.c is a nested schema of the default database when `a` is not a database
-        if let Some(catalog) = &catalog
+        if let (Some(catalog), Some(schema)) = (&name.catalog, &name.schema)
             && !self.database_exists(catalog)?
-            && self.nested_schema_exists(catalog, &schema)?
+            && self.nested_schema_exists(catalog, schema)?
         {
-            return Err(nested_schema(text));
+            return Err(Error {
+                code: DuckDBError::QueryNotImplemented,
+                message: format!(
+                    "FTS does not support nested schemas yet: '{text}' - use at most catalog.schema.table"
+                ),
+            });
         }
-        Ok(TableName { catalog, schema, name })
+
+        Ok(TableName {
+            catalog: name.catalog,
+            schema: name.schema.map_or_else(|| self.default_schema(), Ok)?,
+            name: name.table,
+        })
     }
+}
+
+/// DuckDB names the type of an error that a callback returns, which an error from DuckDB itself already does.
+pub fn without_error_type(mut error: Error) -> Error {
+    if let Some(message) = error.message.strip_prefix("Invalid Input Error: ") {
+        error.message = message.to_owned();
+    }
+    error
 }
 
 fn same_name(column: &str, name: &str) -> String {
@@ -204,64 +210,9 @@ fn major_version(version: &str) -> Option<u32> {
     version[..digits].parse().ok()
 }
 
-fn nested_schema(text: &str) -> Error {
-    Error {
-        code: DuckDBError::QueryNotImplemented,
-        message: format!("FTS does not support nested schemas yet: '{text}' - use at most catalog.schema.table"),
-    }
-}
-
-/// Splits a name at its dots. A double-quoted part may contain dots, and quotes when they are doubled.
-fn split_name(text: &str) -> Result<Vec<String>> {
-    let mut parts = vec![String::new()];
-    let mut quoted = false;
-    let mut chars = text.chars().peekable();
-
-    while let Some(c) = chars.next() {
-        let part = parts.last_mut().expect("there is always a current part");
-        match c {
-            '"' if quoted && chars.next_if_eq(&'"').is_some() => part.push('"'),
-            '"' => quoted = !quoted,
-            '.' if !quoted => parts.push(String::new()),
-            _ => part.push(c),
-        }
-    }
-
-    if quoted {
-        return Err(Error::invalid_input(format!("Unterminated quote in the name '{text}'")));
-    }
-    if parts.iter().any(String::is_empty) {
-        return Err(Error::invalid_input(format!(
-            "Zero-length identifier in the name '{text}'"
-        )));
-    }
-    Ok(parts)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn splits_names_at_dots_outside_quotes() {
-        assert_eq!(split_name("t").unwrap(), ["t"]);
-        assert_eq!(split_name("db.s.t").unwrap(), ["db", "s", "t"]);
-        assert_eq!(split_name(r#""a.b".c"#).unwrap(), ["a.b", "c"]);
-        assert_eq!(split_name(r#""say ""hi""".t"#).unwrap(), [r#"say "hi""#, "t"]);
-        assert_eq!(split_name(r#"a"b.c"d.e"#).unwrap(), ["ab.cd", "e"]);
-    }
-
-    #[test]
-    fn rejects_malformed_names() {
-        for name in ["", ".", "a.", ".a", "a..b", "\"\"", "a.\"\""] {
-            let error = split_name(name).unwrap_err();
-            assert_eq!(error.message, format!("Zero-length identifier in the name '{name}'"));
-        }
-        for name in ["\"a", "a.\"\"\""] {
-            let error = split_name(name).unwrap_err();
-            assert_eq!(error.message, format!("Unterminated quote in the name '{name}'"));
-        }
-    }
 
     #[test]
     fn reads_the_major_storage_version() {

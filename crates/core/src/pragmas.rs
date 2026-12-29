@@ -14,7 +14,7 @@ use duckdb_neo::{
 
 use crate::{
     TableName,
-    catalog::{Catalog, Column},
+    catalog::{Catalog, Column, without_error_type},
     index_sql::{self, ENGLISH_STOPWORDS, IndexConfig, NO_STOPWORDS, Stopwords, Tokenizer},
     tokenizer::DEFAULT_IGNORE,
 };
@@ -64,14 +64,6 @@ impl Arguments<'_> {
         let boolean = bool::logical_type(self.context)?;
         value.cast(self.context, &boolean).map_err(without_error_type)?.get()
     }
-}
-
-/// DuckDB names the type of an error that a callback returns, which an error from DuckDB itself already does.
-fn without_error_type(mut error: Error) -> Error {
-    if let Some(message) = error.message.strip_prefix("Invalid Input Error: ") {
-        error.message = message.to_owned();
-    }
-    error
 }
 
 /// Expands a pragma to the SQL that the function returns.

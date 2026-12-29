@@ -90,31 +90,46 @@ Catalog Error: a FTS index does not exist on table 's.p.d"o.c'
 # Malformed names
 foreach pragma create_fts_index('{name}','id','body') drop_fts_index('{name}')
 
-foreach name . a. .a a..b "" a.""
+foreach name . .a a..b "" a.""
 
 statement error
 PRAGMA {pragma}
 ----
-Invalid Input Error: Zero-length identifier in the name
+<REGEX>:Invalid Input Error: Zero-length (delimited )?identifier in qualified name!.*
+
+endloop
+
+foreach name a"b".c "a"b.c
+
+statement error
+PRAGMA {pragma}
+----
+<REGEX>:Invalid Input Error: Unexpected .*quote.* in .*qualified name.*
 
 endloop
 
 endloop
+
+# DuckDB ignores a dot at the end of a name
+statement error
+PRAGMA create_fts_index('missing.', 'id', 'body')
+----
+Catalog Error: Table with name main.missing does not exist!
 
 statement error
 PRAGMA create_fts_index('', 'id', 'body')
 ----
-Invalid Input Error: Zero-length identifier in the name ''
+Invalid Input Error: Zero-length identifier in qualified name! (input: )
 
 statement error
 PRAGMA create_fts_index('main."docs', 'id', 'body')
 ----
-Invalid Input Error: Unterminated quote in the name 'main."docs'
+Invalid Input Error: Unterminated quote in qualified name! (input: main."docs)
 
 statement error
 PRAGMA create_fts_index('docs', 'id', 'body', stopwords='main."docs')
 ----
-Invalid Input Error: Unterminated quote in the name 'main."docs'
+Invalid Input Error: Unterminated quote in qualified name! (input: main."docs)
 
 statement error
 PRAGMA create_fts_index('missing_db.main.docs', 'id', 'body')
