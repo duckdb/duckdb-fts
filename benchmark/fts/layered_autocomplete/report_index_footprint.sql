@@ -1,4 +1,3 @@
-LOAD fts;
 SET threads = 2;
 
 CREATE TABLE documents(id VARCHAR NOT NULL, title VARCHAR, body VARCHAR);

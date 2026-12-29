@@ -42,38 +42,44 @@ env:
   RUN_HAYSTACK: ${{ inputs.run_haystack || github.event_name == 'schedule' }}
 
 jobs:
-  build-runners:
-    name: Build base and current runners
+  regression:
+    name: Compare FTS builds
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ env.GIT_REF }}
           submodules: recursive
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes ccache ninja-build
+        run: sudo apt-get update && sudo apt-get install --yes ccache ninja-build
 
       - uses: ./duckdb/.github/actions/ccache-action
         with:
-          key: fts-regression-runners
+          key: fts-regression
 
-      - name: Build current benchmark runner
+      - name: Build DuckDB
+        working-directory: duckdb
         env:
-          BUILD_BENCHMARK: 1
-          DISABLE_SANITIZER: 1
+          BUILD_EXTENSIONS: json
           GEN: ninja
-        run: |
-          make release
-          mkdir -p runner-artifacts/current/release/benchmark
-          cp build/release/benchmark/benchmark_runner runner-artifacts/current/release/benchmark/
-          cp build/release/duckdb runner-artifacts/current/release/
+        # An extension only loads into a DuckDB of the exact version it names
+        run: DUCKDB_VERSION="$(sed -n 's/^TARGET_DUCKDB_VERSION=//p' ../Makefile)" make release
 
-      - name: Select base revision
+      - name: Build the current extension
+        run: |
+          make configure
+          make release
+          mkdir -p "$RUNNER_TEMP/current" "$RUNNER_TEMP/base"
+          cp build/release/fts.duckdb_extension "$RUNNER_TEMP/current/"
+
+      - name: Build the base extension
         env:
           BASE_BRANCH: ${{ github.base_ref }}
           EVENT_NAME: ${{ github.event_name }}
@@ -82,218 +88,70 @@ jobs:
           if [[ -n "$BASE_HASH" ]]; then
             base_ref="$BASE_HASH"
           elif [[ "$EVENT_NAME" == "pull_request" && -n "$BASE_BRANCH" ]]; then
-            git fetch origin "$BASE_BRANCH:refs/remotes/origin/$BASE_BRANCH"
             base_ref="$(git merge-base "$GIT_REF" "origin/$BASE_BRANCH")"
           elif [[ -n "$EVENT_BEFORE" && "$EVENT_BEFORE" != "0000000000000000000000000000000000000000" ]]; then
             base_ref="$EVENT_BEFORE"
           else
             base_ref="$(git rev-parse "$GIT_REF^")"
           fi
-
           echo "Selected base revision: $base_ref"
-          echo "BASE_REF=$base_ref" >> "$GITHUB_ENV"
 
-      - name: Build base benchmark runner
-        env:
-          BUILD_BENCHMARK: 1
-          DISABLE_SANITIZER: 1
-          EXTENSION_FLAGS: -DLINK_FTS_STATICALLY=1
-          GEN: ninja
-        run: |
-          git checkout --detach "$BASE_REF"
-          git submodule update --init --recursive
-          rm -rf build
-          make release
-          mkdir -p runner-artifacts/base/release/benchmark
-          cp build/release/benchmark/benchmark_runner runner-artifacts/base/release/benchmark/
-
-      - name: Upload benchmark runners
-        uses: actions/upload-artifact@v4
-        with:
-          name: fts-benchmark-runners
-          path: runner-artifacts
-          if-no-files-found: error
-
-  regression-bench:
-    name: Compare FTS benchmark runners
-    needs: build-runners
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.GIT_REF }}
-          submodules: recursive
-
-      - name: Download benchmark runners
-        uses: actions/download-artifact@v4
-        with:
-          name: fts-benchmark-runners
-          path: build
-
-      - name: Select benchmark sets
-        run: |
-          if [[ "$RUN_HAYSTACK" == "true" ]]; then
-            {
-              echo "LAYERED_BENCHMARKS=.github/regression/fts_layered_haystack.csv"
-              echo "AUTOCOMPLETE_BENCHMARKS=.github/regression/fts_autocomplete_haystack.csv"
-              echo "FIELD_SCORING_BENCHMARKS=.github/regression/fts_field_scoring_haystack.csv"
-              echo "BOOLEAN_BENCHMARKS=.github/regression/fts_boolean_haystack.csv"
-              echo "PHRASE_BENCHMARKS=.github/regression/fts_phrase_haystack.csv"
-              echo "ANALYZER_BENCHMARKS=.github/regression/fts_analyzer_haystack.csv"
-              echo "PATTERN_BENCHMARKS=.github/regression/fts_pattern_haystack.csv"
-              echo "NEAR_BENCHMARKS=.github/regression/fts_near_haystack.csv"
-              echo "FOOTPRINT_ROWS=1000000"
-              echo "BENCHMARK_BUDGET_SECONDS=3600"
-            } >> "$GITHUB_ENV"
-          else
-            {
-              echo "LAYERED_BENCHMARKS=.github/regression/fts_layered.csv"
-              echo "AUTOCOMPLETE_BENCHMARKS=.github/regression/fts_autocomplete.csv"
-              echo "FIELD_SCORING_BENCHMARKS=.github/regression/fts_field_scoring.csv"
-              echo "BOOLEAN_BENCHMARKS=.github/regression/fts_boolean.csv"
-              echo "PHRASE_BENCHMARKS=.github/regression/fts_phrase.csv"
-              echo "ANALYZER_BENCHMARKS=.github/regression/fts_analyzer.csv"
-              echo "PATTERN_BENCHMARKS=.github/regression/fts_pattern.csv"
-              echo "NEAR_BENCHMARKS=.github/regression/fts_near.csv"
-              echo "FOOTPRINT_ROWS=50000"
-              echo "BENCHMARK_BUDGET_SECONDS=3000"
-            } >> "$GITHUB_ENV"
+          # A base for another DuckDB version cannot be loaded into this one
+          if [[ "$(git rev-parse "$base_ref:duckdb")" != "$(git rev-parse HEAD:duckdb)" ]]; then
+            echo "::notice::The base revision targets another DuckDB version; benchmarks run without a comparison"
+            exit 0
           fi
 
-      - name: Run regression benchmarks
-        env:
-          OLD_RUNNER: build/base/release/benchmark/benchmark_runner
-          NEW_RUNNER: build/current/release/benchmark/benchmark_runner
+          git worktree add --detach "$RUNNER_TEMP/base-source" "$base_ref"
+          cd "$RUNNER_TEMP/base-source"
+          git submodule update --init extension-ci-tools
+          make configure
+          CARGO_TARGET_DIR="$PWD/target" make release
+          cp build/release/fts.duckdb_extension "$RUNNER_TEMP/base/"
+
+      - name: Run the benchmarks
+        shell: bash
         run: |
-          chmod +x "$OLD_RUNNER" "$NEW_RUNNER"
-          rm -rf duckdb_benchmark_data
+          suffix=""
+          runs=5
+          if [[ "$RUN_HAYSTACK" == "true" ]]; then
+            suffix="_haystack"
+            runs=3
+          fi
 
-          run_benchmarks() {
-            set -euo pipefail
+          baseline=()
+          if [[ -f "$RUNNER_TEMP/base/fts.duckdb_extension" ]]; then
+            baseline=(--baseline "$RUNNER_TEMP/base/fts.duckdb_extension")
+          fi
 
-            python3 duckdb/scripts/regression/test_runner.py \
-              --old "$OLD_RUNNER" \
-              --new "$NEW_RUNNER" \
-              --benchmarks "$LAYERED_BENCHMARKS" \
-              --threads 2 \
-              --verbose 2>&1 | tee layered-regression.log
+          lists=()
+          for group in layered autocomplete field_scoring boolean phrase analyzer pattern near; do
+            lists+=(".github/regression/fts_${group}${suffix}.csv")
+          done
 
-            python3 duckdb/scripts/regression/test_runner.py \
-              --old "$OLD_RUNNER" \
-              --new "$NEW_RUNNER" \
-              --benchmarks "$AUTOCOMPLETE_BENCHMARKS" \
-              --threads 2 \
-              --verbose 2>&1 | tee autocomplete-regression.log
-
-            python3 duckdb/scripts/regression/test_runner.py \
-              --old "$OLD_RUNNER" \
-              --new "$NEW_RUNNER" \
-              --benchmarks "$FIELD_SCORING_BENCHMARKS" \
-              --threads 2 \
-              --verbose 2>&1 | tee field-scoring-regression.log
-
-            python3 duckdb/scripts/regression/test_runner.py \
-              --old "$OLD_RUNNER" \
-              --new "$NEW_RUNNER" \
-              --benchmarks "$BOOLEAN_BENCHMARKS" \
-              --threads 2 \
-              --verbose 2>&1 | tee boolean-regression.log
-
-            python3 duckdb/scripts/regression/test_runner.py \
-              --old "$OLD_RUNNER" \
-              --new "$NEW_RUNNER" \
-              --benchmarks "$PHRASE_BENCHMARKS" \
-              --threads 2 \
-              --verbose 2>&1 | tee phrase-regression.log
-
-            python3 duckdb/scripts/regression/test_runner.py \
-              --old "$NEW_RUNNER" \
-              --new "$NEW_RUNNER" \
-              --benchmarks "$ANALYZER_BENCHMARKS" \
-              --threads 2 \
-              --nofail \
-              --verbose 2>&1 | tee analyzer-smoke.log
-
-            python3 duckdb/scripts/regression/test_runner.py \
-              --old "$NEW_RUNNER" \
-              --new "$NEW_RUNNER" \
-              --benchmarks "$PATTERN_BENCHMARKS" \
-              --threads 2 \
-              --nofail \
-              --verbose 2>&1 | tee pattern-smoke.log
-
-            python3 duckdb/scripts/regression/test_runner.py \
-              --old "$NEW_RUNNER" \
-              --new "$NEW_RUNNER" \
-              --benchmarks "$NEAR_BENCHMARKS" \
-              --threads 2 \
-              --nofail \
-              --verbose 2>&1 | tee near-smoke.log
-          }
-
-          export -f run_benchmarks
-          export OLD_RUNNER NEW_RUNNER LAYERED_BENCHMARKS AUTOCOMPLETE_BENCHMARKS FIELD_SCORING_BENCHMARKS BOOLEAN_BENCHMARKS PHRASE_BENCHMARKS ANALYZER_BENCHMARKS PATTERN_BENCHMARKS NEAR_BENCHMARKS
-          timeout "${BENCHMARK_BUDGET_SECONDS}s" bash -c run_benchmarks
+          python3 scripts/run_benchmarks.py "${lists[@]}" \
+            --duckdb duckdb/build/release/duckdb \
+            --extension "$RUNNER_TEMP/current/fts.duckdb_extension" \
+            "${baseline[@]}" --runs "$runs" 2>&1 | tee fts-regression.md
 
       - name: Report positional index footprint
+        shell: bash
         run: |
-          chmod +x build/current/release/duckdb
-          rm -f fts-phrase-footprint.duckdb
-          FTS_BENCHMARK_ROWS="$FOOTPRINT_ROWS" build/current/release/duckdb \
+          rows=50000
+          if [[ "$RUN_HAYSTACK" == "true" ]]; then
+            rows=1000000
+          fi
+          FTS_BENCHMARK_ROWS="$rows" duckdb/build/release/duckdb -unsigned \
+            -cmd "LOAD '$RUNNER_TEMP/current/fts.duckdb_extension'" \
             fts-phrase-footprint.duckdb \
-            -f benchmark/fts/layered_autocomplete/report_index_footprint.sql \
-            2>&1 | tee phrase-footprint.log
+            -f benchmark/fts/layered_autocomplete/report_index_footprint.sql 2>&1 | tee phrase-footprint.log
 
-      - name: Fail on confirmed query regressions
-        run: |
-          status=0
-          for log in layered-regression.log autocomplete-regression.log field-scoring-regression.log boolean-regression.log phrase-regression.log; do
-            result="$(sed 's/\x1b\[[0-9;]*m//g' "$log" | grep '^result:' | tail -1 || true)"
-            if [[ "$result" =~ [0-9]+\ query\ regressions? ]]; then
-              echo "::error title=Benchmark query regression::${log%.log}: ${BASH_REMATCH[0]}"
-              status=1
-            fi
-          done
-          exit "$status"
-
-      - name: Add timing output to job summary
+      - name: Add the results to the job summary
         if: always()
         run: |
           {
-            echo '## FTS layered regression'
-            echo '```text'
-            test ! -f layered-regression.log || cat layered-regression.log
-            echo '```'
-            echo '## FTS autocomplete regression'
-            echo '```text'
-            test ! -f autocomplete-regression.log || cat autocomplete-regression.log
-            echo '```'
-            echo '## FTS field-scoring regression'
-            echo '```text'
-            test ! -f field-scoring-regression.log || cat field-scoring-regression.log
-            echo '```'
-            echo '## FTS Boolean-query regression'
-            echo '```text'
-            test ! -f boolean-regression.log || cat boolean-regression.log
-            echo '```'
-            echo '## FTS phrase-query regression'
-            echo '```text'
-            test ! -f phrase-regression.log || cat phrase-regression.log
-            echo '```'
-            echo '## FTS analyzer smoke'
-            echo '```text'
-            test ! -f analyzer-smoke.log || cat analyzer-smoke.log
-            echo '```'
-            echo '## FTS pattern-query smoke'
-            echo '```text'
-            test ! -f pattern-smoke.log || cat pattern-smoke.log
-            echo '```'
-            echo '## FTS near-query smoke'
-            echo '```text'
-            test ! -f near-smoke.log || cat near-smoke.log
-            echo '```'
+            echo '## FTS benchmarks'
+            test ! -f fts-regression.md || cat fts-regression.md
             echo '## FTS positional index footprint'
             echo '```text'
             test ! -f phrase-footprint.log || cat phrase-footprint.log
@@ -306,13 +164,6 @@ jobs:
         with:
           name: fts-regression-logs-${{ github.run_attempt }}
           path: |
-            layered-regression.log
-            autocomplete-regression.log
-            field-scoring-regression.log
-            boolean-regression.log
-            phrase-regression.log
-            analyzer-smoke.log
-            pattern-smoke.log
-            near-smoke.log
+            fts-regression.md
             phrase-footprint.log
           if-no-files-found: ignore
