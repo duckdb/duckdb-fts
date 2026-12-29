@@ -1,0 +1,179 @@
+# name: test/sql/fts/test_create_index_errors.test
+# description: Errors of create_fts_index, which leave the connection and an existing index usable
+# group: [fts]
+
+require fts
+
+require skip_reload
+
+require no_alternative_verify
+
+statement ok
+CREATE TABLE docs(id INTEGER, body VARCHAR, n INTEGER)
+
+statement ok
+INSERT INTO docs VALUES (1, 'quack', 7)
+
+statement ok
+CREATE VIEW docs_view AS FROM docs
+
+statement ok
+CREATE TABLE without_text(id INTEGER, n INTEGER)
+
+# The table
+
+statement error
+PRAGMA create_fts_index('missing', 'id', 'body')
+----
+Catalog Error: Table with name main.missing does not exist!
+
+statement error
+PRAGMA create_fts_index('docs_view', 'id', 'body')
+----
+Catalog Error: Table with name main.docs_view does not exist!
+
+statement error
+PRAGMA create_fts_index(NULL, 'id', 'body')
+----
+Invalid Input Error: value is NULL
+
+statement error
+PRAGMA create_fts_index('docs')
+----
+Required parameter "input_id" is missing
+
+# The columns
+
+statement error
+PRAGMA create_fts_index('docs', 'missing', 'body')
+----
+Catalog Error: Table 'main.docs' does not have a column named 'missing'!
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', 'missing')
+----
+Catalog Error: Table 'main.docs' does not have a column named 'missing'!
+
+statement error
+PRAGMA create_fts_index('docs', 'id', '')
+----
+Catalog Error: Table 'main.docs' does not have a column named ''!
+
+statement error
+PRAGMA create_fts_index('docs', NULL, 'body')
+----
+Invalid Input Error: value is NULL
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', NULL)
+----
+Invalid Input Error: value is NULL
+
+statement error
+PRAGMA create_fts_index('docs', 'id')
+----
+Invalid Input Error: at least one column must be supplied for indexing!
+
+statement error
+PRAGMA create_fts_index('without_text', 'id', '*')
+----
+Invalid Input Error: at least one column must be supplied for indexing!
+
+# The options
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', unknown_option=1)
+----
+Binder Error: Invalid named parameter "unknown_option" for function create_fts_index
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', stemmer=1)
+----
+Argument "stemmer" of type INTEGER_LITERAL cannot be implicitly cast to VARCHAR
+
+foreach option strip_accents lower overwrite incremental cluster_terms layered_search
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', {option}='maybe')
+----
+Invalid Input Error: Failed to cast value: Could not convert string 'maybe' to BOOL
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', {option}=[true])
+----
+Invalid Input Error: Failed to cast value: Unimplemented type for cast (BOOLEAN[] -> BOOLEAN)
+
+endloop
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', tokenizer='Regex')
+----
+Invalid Input Error: Unrecognized tokenizer 'Regex'. Supported tokenizers are: ['regex', 'opensearch_standard']
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', tokenizer='opensearch_standard', strip_accents=true)
+----
+Invalid Input Error: strip_accents=true is not supported with tokenizer 'opensearch_standard'. OpenSearch's standard analyzer lowercases tokens but does not strip accents; use strip_accents=false.
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', stopwords='missing')
+----
+Catalog Error: Table with name main.missing does not exist!
+
+# Only the exact spelling is the keyword.
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', stopwords='None')
+----
+Catalog Error: Table with name main.None does not exist!
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', incremental=true)
+----
+Invalid Input Error: incremental FTS indexes require the document id column to be NOT NULL
+
+# None of these left something behind.
+query I
+SELECT count(*) FROM duckdb_schemas() WHERE schema_name LIKE 'fts%'
+----
+0
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body')
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body')
+----
+Catalog Error: a FTS index already exists on table 'main.docs'. Supply 'overwrite=1' to overwrite, or drop the existing index with 'PRAGMA drop_fts_index()' before creating a new one.
+
+# These fail after the old index was dropped, which has to be undone.
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', stemmer='klingon', overwrite=true)
+----
+Invalid Input Error: Unrecognized stemmer 'klingon'. Supported stemmers are: ['arabic', 'armenian', 'basque', 'catalan', 'czech', 'danish', 'dutch', 'dutch_porter', 'english', 'esperanto', 'estonian', 'finnish', 'french', 'german', 'greek', 'hindi', 'hungarian', 'indonesian', 'irish', 'italian', 'lithuanian', 'nepali', 'norwegian', 'persian', 'polish', 'porter', 'portuguese', 'romanian', 'russian', 'serbian', 'sesotho', 'spanish', 'swedish', 'tamil', 'turkish', 'yiddish'], or use 'none' for no stemming
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', ignore='[', overwrite=true)
+----
+Invalid Input Error: missing ]: [)|\s+
+
+query II
+SELECT id, fts_main_docs.match_bm25(id, 'quacking') IS NOT NULL FROM docs
+----
+1	true
+
+# In a transaction, an error aborts it like any other error does.
+statement ok
+BEGIN
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'missing', overwrite=true)
+----
+Catalog Error: Table 'main.docs' does not have a column named 'missing'!
+
+statement ok
+ROLLBACK
+
+query I
+SELECT term FROM fts_main_docs.dict
+----
+quack

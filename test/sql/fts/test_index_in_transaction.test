@@ -1,0 +1,104 @@
+# name: test/sql/fts/test_index_in_transaction.test
+# description: The pragmas see the uncommitted changes of their transaction and are part of it
+# group: [fts]
+
+require fts
+
+require skip_reload
+
+require no_alternative_verify
+
+statement ok
+BEGIN
+
+statement ok
+CREATE SCHEMA fresh
+
+statement ok
+CREATE TABLE fresh.docs(id INTEGER NOT NULL, body VARCHAR)
+
+statement ok
+CREATE TABLE fresh.stopwords AS SELECT 'noise' AS sw
+
+statement ok
+INSERT INTO fresh.docs VALUES (1, 'one noise')
+
+statement ok
+ALTER TABLE fresh.docs ADD COLUMN title VARCHAR DEFAULT 'two'
+
+statement ok
+PRAGMA create_fts_index('fresh.docs', 'id', '*', stemmer='none', stopwords='fresh.stopwords', incremental=true)
+
+statement ok
+INSERT INTO fresh.docs VALUES (2, 'three', 'four noise')
+
+query I rowsort
+SELECT term FROM fts_fresh_docs.dict
+----
+four
+one
+three
+two
+
+statement error
+PRAGMA create_fts_index('fresh.docs', 'id', 'body')
+----
+Catalog Error: a FTS index already exists on table 'fresh.docs'
+
+statement ok
+ROLLBACK
+
+# Nothing of it is left.
+query I
+SELECT count(*) FROM duckdb_schemas() WHERE schema_name IN ('fresh', 'fts_fresh_docs')
+----
+0
+
+# Rolling back a drop restores the index.
+statement ok
+CREATE TABLE docs AS SELECT 1 AS id, 'quack' AS body
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body')
+
+statement ok
+BEGIN
+
+statement ok
+PRAGMA drop_fts_index('docs')
+
+query I
+SELECT count(*) FROM duckdb_schemas() WHERE schema_name = 'fts_main_docs'
+----
+0
+
+statement ok
+ROLLBACK
+
+query I
+SELECT fts_main_docs.match_bm25(id, 'quack') IS NOT NULL FROM docs
+----
+true
+
+# A replaced index is visible in its transaction and stays after the commit.
+statement ok
+BEGIN
+
+statement ok
+INSERT INTO docs VALUES (2, 'moo')
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', overwrite=true)
+
+query I
+SELECT count(*) FROM fts_main_docs.docs
+----
+2
+
+statement ok
+COMMIT
+
+query I
+SELECT id FROM docs WHERE fts_main_docs.match_bm25(id, 'moo') IS NOT NULL
+----
+2

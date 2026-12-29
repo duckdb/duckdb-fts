@@ -1,0 +1,105 @@
+# name: test/sql/fts/test_index_options.test
+# description: Defaults and accepted values of the options of create_fts_index
+# group: [fts]
+
+require fts
+
+require no_alternative_verify
+
+statement ok
+CREATE TABLE docs AS SELECT 1 AS id, 'The Quácking ducks' AS body
+
+# A NULL option counts as not given.
+foreach options stopwords=NULL stemmer=NULL,stopwords=NULL,tokenizer=NULL,ignore=NULL,strip_accents=NULL,lower=NULL,overwrite=NULL,incremental=NULL,cluster_terms=NULL,layered_search=NULL
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', {options})
+
+query TTTTIIIII
+SELECT stemmer, stopwords, tokenizer, "ignore", strip_accents, lower, incremental, cluster_terms, layered_search
+FROM fts_main_docs.index_metadata
+----
+porter	english	regex	[0-9!@#$%^&*()_+={}\[\]:;<>,.?~\\/\|''"`-]+	true	true	false	false	false
+
+query I rowsort
+SELECT term FROM fts_main_docs.dict
+----
+duck
+quack
+
+statement ok
+PRAGMA drop_fts_index('docs')
+
+endloop
+
+# By default, digits and all ASCII punctuation separate tokens.
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body')
+
+query I
+SELECT string_agg(chr(c::INTEGER), '' ORDER BY c)
+FROM range(33, 127) r(c)
+WHERE fts_main_docs.tokenize('a' || chr(c::INTEGER) || 'b') = ['a', 'b']
+----
+!"#$%&'()*+,-./0123456789:;<=>?@[\]^_`{|}~
+
+# Boolean options take everything that casts to BOOLEAN.
+foreach yes true 1 2 0.5 'true' 't' '1'
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', overwrite={yes}, strip_accents={yes}, lower={yes}, cluster_terms={yes}, layered_search={yes})
+
+query IIII
+SELECT strip_accents, lower, cluster_terms, layered_search FROM fts_main_docs.index_metadata
+----
+true	true	true	true
+
+endloop
+
+foreach no false 0 0.0 'false' 'f' '0'
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', overwrite=1, strip_accents={no}, lower={no}, cluster_terms={no}, layered_search={no}, incremental={no})
+
+query IIIII
+SELECT strip_accents, lower, incremental, cluster_terms, layered_search FROM fts_main_docs.index_metadata
+----
+false	false	false	false	false
+
+endloop
+
+# Layered search needs clustered terms, even if they are turned off.
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', overwrite=1, cluster_terms=false, layered_search=true)
+
+query II
+SELECT cluster_terms, layered_search FROM fts_main_docs.index_metadata
+----
+true	true
+
+# The default of strip_accents depends on the tokenizer.
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', overwrite=1, tokenizer='opensearch_standard', strip_accents=NULL, stemmer='none')
+
+query II
+SELECT strip_accents, lower FROM fts_main_docs.index_metadata
+----
+false	true
+
+query I rowsort
+SELECT term FROM fts_main_docs.dict
+----
+ducks
+quácking
+
+# Arguments can be constant expressions.
+statement ok
+SET VARIABLE table_name = 'docs'
+
+statement ok
+PRAGMA create_fts_index(getvariable('table_name'), 'i' || 'd', 'body', overwrite=(1 = 1), stemmer=lower('NONE'))
+
+query I
+SELECT stemmer FROM fts_main_docs.index_metadata
+----
+none

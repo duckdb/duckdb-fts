@@ -1,0 +1,111 @@
+# name: test/sql/fts/test_stopword_tables.test
+# description: Stopword tables: how words are compared, how the table is found, and what it must look like
+# group: [fts]
+
+require fts
+
+require skip_reload
+
+require no_alternative_verify
+
+statement ok
+CREATE TABLE docs AS SELECT 1 AS id, 'Foo Bár BAZ running 123' AS body
+
+# Stopwords are compared with the normalized words before stemming, and are not normalized themselves.
+statement ok
+CREATE TABLE my_stopwords AS SELECT unnest(['Foo', 'bár', 'baz', 'baz', 'run']) AS word
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', stopwords='my_stopwords')
+
+query I rowsort
+SELECT term FROM fts_main_docs.dict
+----
+bar
+foo
+run
+
+query I
+SELECT stopwords FROM fts_main_docs.index_metadata
+----
+table:"main"."my_stopwords"
+
+# The index has its own copy of the words.
+statement ok
+DROP TABLE my_stopwords
+
+query I
+SELECT list(term ORDER BY position) FROM fts_main_docs.analyze_text('foo baz bar')
+----
+[foo, bar]
+
+# 'english' is the built-in list; a table with that name needs a schema.
+statement ok
+CREATE TABLE english AS SELECT 'foo' AS sw
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', stopwords='english', overwrite=true)
+
+query II
+SELECT count(*), count(*) FILTER (sw IN ('the', 'foo')) FROM fts_main_docs.stopwords
+----
+571	1
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', stemmer='none', stopwords='main.english', overwrite=true)
+
+query I rowsort
+SELECT term FROM fts_main_docs.dict
+----
+bar
+baz
+running
+
+# A stopword table in another database
+statement ok
+ATTACH ':memory:' AS "word lists"
+
+statement ok
+CREATE TABLE "word lists".main.sw AS SELECT 'bar' AS sw
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', stemmer='none', stopwords='"word lists".main.sw', overwrite=true)
+
+query I rowsort
+SELECT term FROM fts_main_docs.dict
+----
+baz
+foo
+running
+
+# An empty table removes nothing; numbers are compared as text.
+statement ok
+CREATE TABLE no_words(sw VARCHAR)
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', stemmer='none', stopwords='no_words', overwrite=true)
+
+query I
+SELECT count(*) FROM fts_main_docs.dict
+----
+4
+
+statement ok
+CREATE TABLE numbers AS SELECT 123 AS n
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', stemmer='none', stopwords='numbers', ignore='!', overwrite=true)
+
+query I
+SELECT list(term ORDER BY term) FROM fts_main_docs.dict
+----
+[bar, baz, foo, running]
+
+# The table must have one column.
+statement ok
+CREATE TABLE two_columns AS SELECT 'foo' AS sw, 1 AS n
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', stopwords='two_columns', overwrite=true)
+----
+Binder Error: table "stopwords" has 1 columns but 2 values were supplied

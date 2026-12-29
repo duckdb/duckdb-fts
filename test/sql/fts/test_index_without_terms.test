@@ -1,0 +1,84 @@
+# name: test/sql/fts/test_index_without_terms.test
+# description: Indexes on tables without rows, text or searchable words, and rows without an id
+# group: [fts]
+
+require fts
+
+require no_alternative_verify
+
+statement ok
+CREATE TABLE docs(id INTEGER, body VARCHAR)
+
+foreach layered false true
+
+statement ok
+DELETE FROM docs
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', layered_search={layered}, overwrite=true)
+
+query IIIII
+SELECT num_docs, avgdl, avg_field_lens, total_len, total_field_lens FROM fts_main_docs.stats
+----
+0	NULL	NULL	0	[0]
+
+query II
+SELECT (SELECT count(*) FROM fts_main_docs.terms), fts_main_docs.match_bm25(1, 'word')
+----
+0	NULL
+
+query I
+SELECT raw_term FROM fts_main_docs.analyze_text('the quack')
+----
+quack
+
+# NULL, no text, only stopwords, only ignored characters
+statement ok
+INSERT INTO docs VALUES (1, NULL), (2, ''), (3, 'the and of'), (4, '123 !!')
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', layered_search={layered}, overwrite=true)
+
+query III
+SELECT name, len, field_lens FROM fts_main_docs.docs ORDER BY name
+----
+1	0	[0]
+2	0	[0]
+3	0	[0]
+4	0	[0]
+
+query IIII
+SELECT num_docs, avgdl, avg_field_lens, total_len FROM fts_main_docs.stats
+----
+4	0.0	[0.0]	0
+
+query I
+SELECT count(fts_main_docs.match_bm25(id, 'the word 123')) FROM docs
+----
+0
+
+endloop
+
+query I
+SELECT count(*) FROM fts_main_docs.search_layered_bm25('word')
+----
+0
+
+# A row without an id is indexed, but the id finds nothing.
+statement ok
+CREATE OR REPLACE TABLE docs AS FROM (VALUES (NULL, 'orphan'), (1, 'orphan'), (2, 'parent')) v(id, body)
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', stemmer='none', overwrite=true)
+
+query II
+SELECT id, fts_main_docs.match_bm25(id, 'orphan') IS NOT NULL FROM docs ORDER BY id
+----
+1	true
+2	false
+NULL	false
+
+query I
+SELECT df FROM fts_main_docs.dict WHERE term = 'orphan'
+----
+2
