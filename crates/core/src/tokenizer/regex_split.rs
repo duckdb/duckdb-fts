@@ -4,24 +4,13 @@ use std::ops::Range;
 
 use crate::re2::{Error, Regex};
 
+/// Splits at digits and ASCII punctuation.
+pub const DEFAULT_IGNORE: &str = r#"[0-9!@#$%^&*()_+={}\[\]:;<>,.?~\\/\|''"`-]+"#;
+
 /// Splits text into the possibly empty spans between delimiters.
 #[derive(Clone, Debug)]
 pub struct Splitter {
     delimiter: Regex,
-}
-
-/// Keeps the splitter of the last `ignore` pattern, one per worker.
-#[derive(Debug, Default)]
-pub struct SplitterCache {
-    last: Option<(String, Splitter)>,
-}
-
-/// Iterator over the byte ranges of the tokens.
-pub struct Tokens<'s, 't> {
-    splitter: &'s Splitter,
-    text: &'t str,
-    position: usize,
-    done: bool,
 }
 
 impl Splitter {
@@ -41,16 +30,12 @@ impl Splitter {
     }
 }
 
-impl SplitterCache {
-    pub fn get(&mut self, ignore: &str) -> Result<&Splitter, Error> {
-        let last = self.last.take().filter(|(pattern, _)| pattern == ignore);
-        let entry = match last {
-            Some(entry) => entry,
-            None => (ignore.to_owned(), Splitter::new(ignore)?),
-        };
-
-        Ok(&self.last.insert(entry).1)
-    }
+/// Iterator over the byte ranges of the tokens.
+pub struct Tokens<'s, 't> {
+    splitter: &'s Splitter,
+    text: &'t str,
+    position: usize,
+    done: bool,
 }
 
 impl Tokens<'_, '_> {
@@ -96,8 +81,6 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-
-    const DEFAULT_IGNORE: &str = r#"[0-9!@#$%^&*()_+={}\[\]:;<>,.?~\\/\|''"`-]+"#;
 
     fn split<'t>(ignore: &str, text: &'t str) -> Vec<&'t str> {
         let splitter = Splitter::new(ignore).unwrap();
@@ -150,18 +133,6 @@ mod tests {
         assert_eq!(message("["), r"missing ]: [)|\s+");
         assert_eq!(message("*"), "no argument for repetition operator: *");
         assert!(Splitter::new("a)|(b").is_ok());
-    }
-
-    #[test]
-    fn cache_follows_the_pattern() {
-        let mut cache = SplitterCache::default();
-        let mut count = |ignore: &str| cache.get(ignore).map(|splitter| splitter.split("a,b;c;d").count());
-
-        assert_eq!(count(","), Ok(2));
-        assert_eq!(count(","), Ok(2));
-        assert_eq!(count(";"), Ok(3));
-        assert!(count("[").is_err());
-        assert_eq!(count(";"), Ok(3));
     }
 
     proptest! {

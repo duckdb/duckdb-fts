@@ -14,13 +14,10 @@ use duckdb_neo::{
 
 use crate::{
     TableName,
-    catalog::{Catalog, Column},
-    index_sql::{self, IndexConfig, Stopwords, Tokenizer},
+    catalog::{Catalog, Column, without_error_type},
+    index_sql::{self, ENGLISH_STOPWORDS, IndexConfig, NO_STOPWORDS, Stopwords, Tokenizer},
+    tokenizer::DEFAULT_IGNORE,
 };
-
-const ENGLISH_STOPWORDS: &str = "english";
-const NO_STOPWORDS: &str = "none";
-const DEFAULT_IGNORE: &str = r#"[0-9!@#$%^&*()_+={}\[\]:;<>,.?~\\/\|''"`-]+"#;
 
 const TEXT_OPTIONS: [&str; 4] = ["stemmer", "tokenizer", "stopwords", "ignore"];
 const BOOLEAN_OPTIONS: [&str; 6] = [
@@ -67,14 +64,6 @@ impl Arguments<'_> {
         let boolean = bool::logical_type(self.context)?;
         value.cast(self.context, &boolean).map_err(without_error_type)?.get()
     }
-}
-
-/// DuckDB names the type of an error that a callback returns, which an error from DuckDB itself already does.
-fn without_error_type(mut error: Error) -> Error {
-    if let Some(message) = error.message.strip_prefix("Invalid Input Error: ") {
-        error.message = message.to_owned();
-    }
-    error
 }
 
 /// Expands a pragma to the SQL that the function returns.
@@ -143,18 +132,9 @@ impl IndexOptions {
 fn create_index(catalog: &Catalog<'_>, arguments: &Arguments<'_>) -> Result<String> {
     let table = resolve_table(catalog, &arguments.text(0)?)?;
     let options = IndexOptions::new(arguments)?;
-    let stopwords = match options.stopwords.as_str() {
-        ENGLISH_STOPWORDS => Stopwords::English,
-        NO_STOPWORDS => Stopwords::None,
-        name => Stopwords::Table(resolve_table(catalog, name)?),
-    };
-
-    if !options.overwrite && catalog.index_exists(&table)? {
-        return Err(catalog_error(format!(
-            "a FTS index already exists on table '{}'. Supply 'overwrite=1' to overwrite, or drop the existing index \
-             with 'PRAGMA drop_fts_index()' before creating a new one.",
-            display_name(&table)
-        )));
+    let stopwords = resolve_stopwords(catalog, &options.stopwords)?;
+    if !options.overwrite {
+        require_no_index(catalog, &table)?;
     }
 
     let columns = TableColumns {
@@ -186,6 +166,14 @@ fn create_index(catalog: &Catalog<'_>, arguments: &Arguments<'_>) -> Result<Stri
         structured_queries: catalog.json_is_loaded()?,
     };
     index_sql::create_index_sql(&config, supports_triggers)
+}
+
+fn resolve_stopwords(catalog: &Catalog<'_>, name: &str) -> Result<Stopwords> {
+    Ok(match name {
+        ENGLISH_STOPWORDS => Stopwords::English,
+        NO_STOPWORDS => Stopwords::None,
+        table => Stopwords::Table(resolve_table(catalog, table)?),
+    })
 }
 
 fn check_incremental(supports_triggers: bool, id_not_null: bool) -> Result<()> {
@@ -259,12 +247,8 @@ fn drop_index(catalog: &Catalog<'_>, arguments: &Arguments<'_>) -> Result<String
     let table = catalog.resolve(&arguments.text(0)?)?;
     require_index(catalog, &table)?;
 
-    let drop_schema = format!("DROP SCHEMA {} CASCADE;", table.quoted_fts_schema());
-    if catalog.table_exists(&table)? && catalog.supports_triggers(table.catalog.as_deref())? {
-        Ok(format!("{}\n{drop_schema}", index_sql::drop_triggers_sql(&table)))
-    } else {
-        Ok(drop_schema)
-    }
+    let may_have_triggers = catalog.table_exists(&table)? && catalog.supports_triggers(table.catalog.as_deref())?;
+    Ok(index_sql::drop_index_sql(&table, may_have_triggers))
 }
 
 fn create_boolean_query_macros(catalog: &Catalog<'_>, arguments: &Arguments<'_>) -> Result<String> {
@@ -318,6 +302,18 @@ fn require_index(catalog: &Catalog<'_>, table: &TableName) -> Result<()> {
             "a FTS index does not exist on table '{}'. Create one with 'PRAGMA create_fts_index()'.",
             display_name(table)
         )))
+    }
+}
+
+fn require_no_index(catalog: &Catalog<'_>, table: &TableName) -> Result<()> {
+    if catalog.index_exists(table)? {
+        Err(catalog_error(format!(
+            "a FTS index already exists on table '{}'. Supply 'overwrite=1' to overwrite, or drop the existing index \
+             with 'PRAGMA drop_fts_index()' before creating a new one.",
+            display_name(table)
+        )))
+    } else {
+        Ok(())
     }
 }
 

@@ -38,7 +38,7 @@ Catalog Error: a FTS index does not exist on table 'main.missing'. Create one wi
 statement error
 PRAGMA create_fts_boolean_query_macros('a.b.c.d')
 ----
-Not implemented Error: FTS does not support nested schemas yet: 'a.b.c.d' - use at most catalog.schema.table
+Invalid Input Error: A qualified name must have between one and three parts
 
 # Adding them again replaces them.
 loop i 0 2

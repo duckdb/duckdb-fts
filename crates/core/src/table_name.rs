@@ -14,20 +14,12 @@ impl TableName {
         format!("fts_{}_{}", self.schema, self.name)
     }
 
-    /// The quoted name of the FTS schema, qualified with the catalog if there is one.
-    pub fn quoted_fts_schema(&self) -> String {
-        self.fts_schema_sql().into_string()
-    }
-
     /// The quoted name of this table, qualified with the catalog if there is one.
-    pub fn quoted(&self) -> String {
-        self.sql().into_string()
-    }
-
     pub(crate) fn sql(&self) -> Sql {
         self.schema_sql(&self.schema).member(&self.name)
     }
 
+    /// The quoted name of the FTS schema, qualified with the catalog if there is one.
     pub(crate) fn fts_schema_sql(&self) -> Sql {
         self.schema_sql(&self.fts_schema_name())
     }
@@ -52,11 +44,11 @@ mod tests {
             name: "my \"docs\"".into(),
         };
         assert_eq!(table.fts_schema_name(), "fts_main_my \"docs\"");
-        assert_eq!(table.quoted_fts_schema(), r#""fts_main_my ""docs""""#);
-        assert_eq!(table.quoted(), r#""main"."my ""docs""""#);
+        assert_eq!(table.fts_schema_sql().to_string(), r#""fts_main_my ""docs""""#);
+        assert_eq!(table.sql().to_string(), r#""main"."my ""docs""""#);
 
         table.catalog = Some("a.b".into());
-        assert_eq!(table.quoted_fts_schema(), r#""a.b"."fts_main_my ""docs""""#);
-        assert_eq!(table.quoted(), r#""a.b"."main"."my ""docs""""#);
+        assert_eq!(table.fts_schema_sql().to_string(), r#""a.b"."fts_main_my ""docs""""#);
+        assert_eq!(table.sql().to_string(), r#""a.b"."main"."my ""docs""""#);
     }
 }

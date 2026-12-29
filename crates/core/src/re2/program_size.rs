@@ -50,7 +50,7 @@ impl Size {
                 };
             }
             Node::AnyByte => 1,
-            Node::Literal(code_point) => utf8_length(*code_point),
+            Node::Literal(code_point) => encode(*code_point).1 as u64,
             Node::Class(class) => class_instructions(class),
         };
 
@@ -165,15 +165,6 @@ impl<'n> Run<'n> {
 
     fn size(&self) -> Size {
         Size::of(self.character).repeat(self.bounds)
-    }
-}
-
-fn utf8_length(code_point: u32) -> u64 {
-    match code_point {
-        0..0x80 => 1,
-        0x80..0x800 => 2,
-        0x800..0x10000 => 3,
-        _ => 4,
     }
 }
 

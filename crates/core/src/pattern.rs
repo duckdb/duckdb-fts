@@ -1,6 +1,8 @@
 //! Analyzes wildcard and regex query patterns: which literal finds candidate terms in the index,
 //! and which regular expression verifies them.
 
+use std::str::Chars;
+
 use crate::re2;
 
 const MAX_REPEAT: u32 = 1000;
@@ -49,7 +51,7 @@ impl From<LookupKind> for &'static str {
 }
 
 /// One entry per pattern element: its character if every match contains it.
-type Literals<'p> = Vec<Option<&'p str>>;
+type Literals = Vec<Option<char>>;
 
 /// Analyzes a pattern, or returns the message to report for SQL `NULL`s and invalid patterns.
 pub fn analyze_pattern(pattern: Option<&str>, mode: Option<&str>) -> Result<PatternAnalysis, &'static str> {
@@ -77,8 +79,8 @@ pub fn analyze_pattern(pattern: Option<&str>, mode: Option<&str>) -> Result<Patt
 }
 
 /// Prefers a prefix over the longest run of literals elsewhere.
-fn select_lookup(literals: &[Option<&str>]) -> Option<(LookupKind, String)> {
-    let mut longest: &[Option<&str>] = &[];
+fn select_lookup(literals: &[Option<char>]) -> Option<(LookupKind, String)> {
+    let mut longest: &[Option<char>] = &[];
     let mut start = 0;
 
     for run in literals.chunk_by(|a, b| a.is_some() == b.is_some()) {
@@ -96,28 +98,28 @@ fn select_lookup(literals: &[Option<&str>]) -> Option<(LookupKind, String)> {
     (!longest.is_empty()).then(|| (LookupKind::Gram, longest.iter().copied().flatten().collect()))
 }
 
-fn parse_wildcard(pattern: &str) -> Result<(Literals<'_>, String), &'static str> {
+fn parse_wildcard(pattern: &str) -> Result<(Literals, String), &'static str> {
     let mut literals = Literals::new();
     let mut verification_pattern = String::with_capacity(pattern.len());
-    let mut rest = pattern;
+    let mut rest = pattern.chars();
 
-    while let Some(mut character) = take_char(&mut rest) {
+    while let Some(mut character) = rest.next() {
         match character {
-            "*" => {
+            '*' => {
                 verification_pattern.push_str(".*");
                 literals.push(None);
                 continue;
             }
-            "?" => {
+            '?' => {
                 verification_pattern.push('.');
                 literals.push(None);
                 continue;
             }
-            "\\" => character = take_char(&mut rest).ok_or(WILDCARD_TRAILING_ESCAPE)?,
+            '\\' => character = rest.next().ok_or(WILDCARD_TRAILING_ESCAPE)?,
             _ => {}
         }
 
-        re2::quote_meta_into(&mut verification_pattern, character);
+        verification_pattern.extend(re2::quote_meta(character));
         literals.push(Some(character));
     }
 
@@ -126,32 +128,32 @@ fn parse_wildcard(pattern: &str) -> Result<(Literals<'_>, String), &'static str>
 
 /// Accepts the subset of RE2 syntax whose literals are easy to locate.
 struct RegexScanner<'p> {
-    rest: &'p str,
-    literals: Literals<'p>,
+    rest: Chars<'p>,
+    literals: Literals,
     can_repeat: bool,
 }
 
 impl<'p> RegexScanner<'p> {
-    fn scan(pattern: &'p str) -> Result<Literals<'p>, &'static str> {
+    fn scan(pattern: &'p str) -> Result<Literals, &'static str> {
         let mut scanner = Self {
-            rest: pattern,
+            rest: pattern.chars(),
             literals: Literals::new(),
             can_repeat: false,
         };
 
-        while let Some(character) = take_char(&mut scanner.rest) {
+        while let Some(character) = scanner.rest.next() {
             scanner.element(character)?;
         }
         Ok(scanner.literals)
     }
 
-    fn element(&mut self, character: &'p str) -> Result<(), &'static str> {
+    fn element(&mut self, character: char) -> Result<(), &'static str> {
         let literal = match character {
-            "*" | "+" | "?" | "{" => {
+            '*' | '+' | '?' | '{' => {
                 if !self.can_repeat {
                     return Err(DANGLING_QUANTIFIER);
                 }
-                if character == "{" {
+                if character == '{' {
                     self.counted_quantifier()?;
                 }
                 if let Some(repeated) = self.literals.last_mut() {
@@ -161,20 +163,20 @@ impl<'p> RegexScanner<'p> {
                 self.can_repeat = false;
                 return Ok(());
             }
-            "(" | ")" | "|" | "^" | "$" => return Err(UNSUPPORTED_SYNTAX),
-            "]" | "}" => return Err(DANGLING_QUANTIFIER),
-            "\\" => {
-                let escaped = take_char(&mut self.rest).ok_or(TRAILING_ESCAPE)?;
-                if is_ascii_alphanumeric(escaped) {
+            '(' | ')' | '|' | '^' | '$' => return Err(UNSUPPORTED_SYNTAX),
+            ']' | '}' => return Err(DANGLING_QUANTIFIER),
+            '\\' => {
+                let escaped = self.rest.next().ok_or(TRAILING_ESCAPE)?;
+                if escaped.is_ascii_alphanumeric() {
                     return Err(UNSUPPORTED_ESCAPE);
                 }
                 Some(escaped)
             }
-            "[" => {
+            '[' => {
                 self.character_class()?;
                 None
             }
-            "." => None,
+            '.' => None,
             _ => Some(character),
         };
 
@@ -185,7 +187,7 @@ impl<'p> RegexScanner<'p> {
 
     /// Skips the rest of `{2}`, `{2,}` or `{2,4}`.
     fn counted_quantifier(&mut self) -> Result<(), &'static str> {
-        let (counts, rest) = self.rest.split_once('}').ok_or(INVALID_QUANTIFIER)?;
+        let (counts, rest) = self.rest.as_str().split_once('}').ok_or(INVALID_QUANTIFIER)?;
         let (min, max) = counts.split_once(',').unwrap_or((counts, ""));
 
         let min = repeat_count(min).ok_or(INVALID_QUANTIFIER)?;
@@ -196,7 +198,7 @@ impl<'p> RegexScanner<'p> {
             return Err(INVALID_QUANTIFIER_RANGE);
         }
 
-        self.rest = rest;
+        self.rest = rest.chars();
         Ok(())
     }
 
@@ -207,14 +209,14 @@ impl<'p> RegexScanner<'p> {
         let mut nested = false;
 
         loop {
-            match take_char(&mut self.rest).ok_or(INVALID_CLASS)? {
-                "]" if is_empty => return Err(INVALID_CLASS),
-                "]" => break,
-                "[" => nested = true,
-                "\\" => {
-                    let escaped = take_char(&mut self.rest).ok_or(INVALID_CLASS)?;
-                    unsupported_escape |= is_ascii_alphanumeric(escaped);
-                    nested |= escaped == "[";
+            match self.rest.next().ok_or(INVALID_CLASS)? {
+                ']' if is_empty => return Err(INVALID_CLASS),
+                ']' => break,
+                '[' => nested = true,
+                '\\' => {
+                    let escaped = self.rest.next().ok_or(INVALID_CLASS)?;
+                    unsupported_escape |= escaped.is_ascii_alphanumeric();
+                    nested |= escaped == '[';
                 }
                 _ => {}
             }
@@ -229,17 +231,6 @@ impl<'p> RegexScanner<'p> {
             Ok(())
         }
     }
-}
-
-fn take_char<'t>(rest: &mut &'t str) -> Option<&'t str> {
-    let width = rest.chars().next()?.len_utf8();
-    let (character, tail) = rest.split_at(width);
-    *rest = tail;
-    Some(character)
-}
-
-fn is_ascii_alphanumeric(character: &str) -> bool {
-    character.starts_with(|c: char| c.is_ascii_alphanumeric())
 }
 
 /// A decimal count, capped just above the limit.

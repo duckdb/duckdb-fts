@@ -9,6 +9,23 @@ pub(super) struct CharClass {
 }
 
 impl CharClass {
+    /// The members of a group, or everything else if it is negated.
+    pub(super) fn group(ranges: &[(u32, u32)], negated: bool, fold_case: bool) -> Self {
+        let mut class = Self::default();
+        for &(lo, hi) in ranges {
+            if fold_case {
+                class.add_folded(lo, hi);
+            } else {
+                class.add(lo, hi);
+            }
+        }
+
+        if negated {
+            class.negate();
+        }
+        class
+    }
+
     pub(super) fn ranges(&self) -> &[(u32, u32)] {
         &self.ranges
     }
@@ -28,7 +45,7 @@ impl CharClass {
     }
 
     /// Returns false if the range was already covered.
-    pub(super) fn add(&mut self, lo: u32, hi: u32) -> bool {
+    fn add(&mut self, lo: u32, hi: u32) -> bool {
         let first = self.ranges.partition_point(|&(_, end)| end + 1 < lo);
         let last = self.ranges.partition_point(|&(start, _)| start <= hi + 1);
 
@@ -47,7 +64,7 @@ impl CharClass {
     }
 
     /// Adds a range along with everything that is equal to it when case is ignored.
-    pub(super) fn add_folded(&mut self, mut lo: u32, hi: u32) {
+    fn add_folded(&mut self, mut lo: u32, hi: u32) {
         if !self.add(lo, hi) {
             return;
         }
@@ -69,20 +86,9 @@ impl CharClass {
         }
     }
 
-    pub(super) fn add_group(&mut self, ranges: &[(u32, u32)], negated: bool, fold_case: bool) {
-        if negated {
-            let mut group = CharClass::default();
-            group.add_group(ranges, false, fold_case);
-            group.negate();
-            group.ranges.iter().for_each(|&(lo, hi)| {
-                self.add(lo, hi);
-            });
-        } else if fold_case {
-            ranges.iter().for_each(|&(lo, hi)| self.add_folded(lo, hi));
-        } else {
-            ranges.iter().for_each(|&(lo, hi)| {
-                self.add(lo, hi);
-            });
+    pub(super) fn add_class(&mut self, other: &Self) {
+        for &(lo, hi) in &other.ranges {
+            self.add(lo, hi);
         }
     }
 
@@ -109,9 +115,7 @@ mod tests {
     use super::*;
 
     fn class(ranges: &[(u32, u32)]) -> CharClass {
-        let mut class = CharClass::default();
-        class.add_group(ranges, false, false);
-        class
+        CharClass::group(ranges, false, false)
     }
 
     #[test]
@@ -139,11 +143,7 @@ mod tests {
 
     #[test]
     fn folding_adds_the_whole_cycle() {
-        let folded = |c: char| {
-            let mut class = CharClass::default();
-            class.add_folded(c.into(), c.into());
-            class.ranges().to_vec()
-        };
+        let folded = |c: char| CharClass::group(&[(c.into(), c.into())], false, true).ranges;
 
         assert_eq!(folded('k'), [(0x4B, 0x4B), (0x6B, 0x6B), (0x212A, 0x212A)]);
         assert_eq!(folded('ā'), [(0x100, 0x101)]);

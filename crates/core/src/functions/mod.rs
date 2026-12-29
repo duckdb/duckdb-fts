@@ -11,6 +11,7 @@ use duckdb_neo::{
 };
 
 mod highlight;
+mod last_used;
 mod near;
 mod pattern;
 mod stem;
@@ -40,26 +41,39 @@ fn positional<T: DuckDBType>(name: &str) -> FunctionParameter {
     FunctionParameter::new::<T>(name).kind(FunctionParameterKind::PositionalOnly)
 }
 
-/// Makes every argument readable: sequences and compressed vectors, also as the elements of a list, are not.
-fn flatten_arguments(vectors: &mut VectorCollection) -> Result<()> {
-    for index in 0..vectors.col_count() {
-        let mut vector = vectors.get_untyped_vector_at_mut(index)?;
-        if vector.storage_kind() == StorageKind::Other {
-            vector.flatten()?;
-        }
+/// The arguments of a scalar function.
+trait Arguments {
+    /// Makes every argument readable: sequences and compressed vectors, also as the elements of a list, are not.
+    fn flatten(&mut self) -> Result<()>;
 
-        let child_count = vector.children().map_or(0, VectorCollection::col_count);
-        let Some(mut children) = vector.children_mut() else {
-            continue;
-        };
-        for index in 0..child_count {
-            let mut child = children.get_untyped_vector_at_mut(index)?;
-            if child.storage_kind() == StorageKind::Other {
-                child.flatten()?;
+    fn text_reader(&self, index: usize) -> Result<TextReader<'_>>;
+}
+
+impl Arguments for VectorCollection {
+    fn flatten(&mut self) -> Result<()> {
+        for index in 0..self.col_count() {
+            let mut vector = self.get_untyped_vector_at_mut(index)?;
+            if vector.storage_kind() == StorageKind::Other {
+                vector.flatten()?;
+            }
+
+            let child_count = vector.children().map_or(0, VectorCollection::col_count);
+            let Some(mut children) = vector.children_mut() else {
+                continue;
+            };
+            for index in 0..child_count {
+                let mut child = children.get_untyped_vector_at_mut(index)?;
+                if child.storage_kind() == StorageKind::Other {
+                    child.flatten()?;
+                }
             }
         }
+        Ok(())
     }
-    Ok(())
+
+    fn text_reader(&self, index: usize) -> Result<TextReader<'_>> {
+        self.get_vector_at::<Varchar>(index)?.reader().map(TextReader)
+    }
 }
 
 /// Reads a VARCHAR argument, reporting invalid UTF-8 as an error the query can catch.
@@ -67,10 +81,6 @@ fn flatten_arguments(vectors: &mut VectorCollection) -> Result<()> {
 struct TextReader<'a>(VectorReader<'a, Varchar>);
 
 impl<'a> TextReader<'a> {
-    fn new(vectors: &'a VectorCollection, index: usize) -> Result<Self> {
-        vectors.get_vector_at::<Varchar>(index)?.reader().map(Self)
-    }
-
     fn get(&self, row: usize) -> Result<Option<&'a str>> {
         self.0
             .get(row)?

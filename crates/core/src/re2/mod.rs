@@ -61,7 +61,7 @@ fn compile(node: &Node) -> Result<regex::Regex, Error> {
         .size_limit(MAX_COMPILED_BYTES)
         .nest_limit(8 * parser::MAX_DEPTH)
         .build()
-        .map_err(|_| Error::new(ErrorKind::PatternTooLarge, ""))
+        .map_err(|_| ErrorKind::PatternTooLarge.into())
 }
 
 /// Checks whether RE2 accepts a pattern.
@@ -72,24 +72,20 @@ pub fn validate(pattern: &str) -> Result<(), Error> {
 fn parse(pattern: &str) -> Result<Node, Error> {
     let node = parser::parse(pattern)?;
     if program_size::is_too_large(&node) {
-        return Err(Error::new(ErrorKind::PatternTooLarge, ""));
+        return Err(ErrorKind::PatternTooLarge.into());
     }
 
     Ok(node)
 }
 
-/// Appends `text` to `pattern` so that it matches literally, escaped like RE2's `QuoteMeta`.
-pub fn quote_meta_into(pattern: &mut String, text: &str) {
-    for c in text.chars() {
-        match c {
-            '\0' => pattern.push_str("\\x00"),
-            c if c.is_ascii() && !c.is_ascii_alphanumeric() && c != '_' => {
-                pattern.push('\\');
-                pattern.push(c);
-            }
-            c => pattern.push(c),
-        }
-    }
+/// The pattern that matches only `c`, escaped like RE2's `QuoteMeta`.
+pub fn quote_meta(c: char) -> impl Iterator<Item = char> {
+    let (prefix, last) = match c {
+        '\0' => (r"\x0", '0'),
+        c if c.is_ascii() && !c.is_ascii_alphanumeric() && c != '_' => ("\\", c),
+        c => ("", c),
+    };
+    prefix.chars().chain([last])
 }
 
 #[cfg(test)]
@@ -300,9 +296,8 @@ mod tests {
 
     #[test]
     fn quoting_escapes_ascii_punctuation() {
-        let mut quoted = String::from(".*");
-        quote_meta_into(&mut quoted, "a_1 é.\0-\n");
-        assert_eq!(quoted, ".*a_1\\ é\\.\\x00\\-\\\n");
+        let quoted: String = "a_1 é.\0-\n".chars().flat_map(quote_meta).collect();
+        assert_eq!(quoted, "a_1\\ é\\.\\x00\\-\\\n");
     }
 
     fn pattern() -> impl Strategy<Value = String> {
@@ -355,8 +350,7 @@ mod tests {
 
         #[test]
         fn quoted_text_matches_itself(text in any::<String>()) {
-            let mut pattern = String::new();
-            quote_meta_into(&mut pattern, &text);
+            let pattern: String = text.chars().flat_map(quote_meta).collect();
             prop_assert_eq!(find(&pattern, &text), Some(0..text.len()));
         }
     }

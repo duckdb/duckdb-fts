@@ -4,8 +4,8 @@ use duckdb_neo::Result;
 
 use super::{
     analysis::{Analyzer, TokenProjection},
-    config::{IndexConfig, Stopwords},
-    field_lists::{field_length_aggregates, field_list, zero_field_lengths},
+    config::IndexConfig,
+    field_lists::{field_length_aggregates, field_list, total_field_length, zero_field_lengths},
     names::IndexNames,
 };
 use crate::{sql_assets, sql_template::Sql};
@@ -48,7 +48,7 @@ pub(super) fn index_tables_script(config: &IndexConfig, names: &IndexNames, anal
         ("field_length_aggregates", &field_length_aggregates(field_count)),
         ("zero_field_lengths", &zero_field_lengths(field_count)),
         ("average_field_lengths", &average_field_lengths(field_count)),
-        ("total_field_lengths", &total_field_lengths(field_count)),
+        ("total_field_lengths", &field_list(field_count, total_field_length)),
     ])
 }
 
@@ -147,15 +147,6 @@ fn average_field_lengths(field_count: usize) -> Sql {
     })
 }
 
-fn total_field_lengths(field_count: usize) -> Sql {
-    field_list(field_count, |field_id| {
-        format!(
-            "coalesce(sum(list_extract(docs.field_lens, {})), 0)::HUGEINT",
-            field_id + 1
-        )
-    })
-}
-
 pub(super) fn index_metadata_script(config: &IndexConfig, names: &IndexNames) -> Result<Sql> {
     sql_assets::INDEX_METADATA.render(&[
         ("fts_schema", &names.fts_schema),
@@ -166,7 +157,7 @@ pub(super) fn index_metadata_script(config: &IndexConfig, names: &IndexNames) ->
         ("layered_search", &Sql::boolean(config.layered_search)),
         ("positions", &Sql::boolean(config.layered_search)),
         ("stemmer", &Sql::literal(&config.stemmer)),
-        ("stopwords", &Sql::literal(&stopwords_description(&config.stopwords))),
+        ("stopwords", &Sql::literal(&config.stopwords.to_string())),
         ("tokenizer", &Sql::literal(config.tokenizer.as_str())),
         ("ignore", &Sql::literal(&config.ignore)),
         ("strip_accents", &Sql::boolean(config.strip_accents)),
@@ -175,33 +166,20 @@ pub(super) fn index_metadata_script(config: &IndexConfig, names: &IndexNames) ->
     ])
 }
 
-fn stopwords_description(stopwords: &Stopwords) -> String {
-    match stopwords {
-        Stopwords::None => "none".to_owned(),
-        Stopwords::English => "english".to_owned(),
-        Stopwords::Table(table) => format!("table:{}", table.quoted()),
-    }
-}
-
 /// Lists the analyzer settings as `name:length:value;`, which the index fingerprint is a hash of.
 fn analyzer_description(config: &IndexConfig) -> String {
-    let version = ANALYZER_VERSION.to_string();
     let settings = [
-        ("version", version.as_str()),
-        ("stemmer", &config.stemmer),
-        ("tokenizer", config.tokenizer.as_str()),
-        ("ignore", &config.ignore),
-        ("strip_accents", bool_name(config.strip_accents)),
-        ("lower", bool_name(config.lower)),
+        ("version", ANALYZER_VERSION.to_string()),
+        ("stemmer", config.stemmer.clone()),
+        ("tokenizer", config.tokenizer.as_str().to_owned()),
+        ("ignore", config.ignore.clone()),
+        ("strip_accents", config.strip_accents.to_string()),
+        ("lower", config.lower.to_string()),
     ];
     settings
         .iter()
         .map(|(name, value)| format!("{name}:{}:{value};", value.len()))
         .collect()
-}
-
-fn bool_name(value: bool) -> &'static str {
-    if value { "true" } else { "false" }
 }
 
 #[cfg(test)]

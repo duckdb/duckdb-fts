@@ -1,26 +1,21 @@
-use super::tables::{LOWERCASE, WITHOUT_ACCENT};
+use super::{
+    char_table::CharTable,
+    tables::{LOWERCASE, WITHOUT_ACCENT},
+};
 
 const UNCHANGED: u16 = 0;
 const REMOVED: u16 = u16::MAX;
 
-/// A two-stage table from characters to an entry: unchanged, removed, or a one-based position in `targets`.
+/// Maps characters by their entry: unchanged, removed, or a one-based position in `targets`.
 pub(super) struct CharMap {
-    pub shift: u32,
-    pub index: &'static [u8],
-    pub blocks: &'static [u16],
+    pub entries: CharTable<u16>,
     pub targets: &'static [char],
 }
 
 impl CharMap {
     #[inline]
     fn get(&self, c: char) -> Option<char> {
-        let codepoint = c as usize;
-        let Some(&block) = self.index.get(codepoint >> self.shift) else {
-            return Some(c);
-        };
-
-        let offset = codepoint & ((1 << self.shift) - 1);
-        match self.blocks[(usize::from(block) << self.shift) | offset] {
+        match self.entries.get(c) {
             UNCHANGED => Some(c),
             REMOVED => None,
             entry => Some(self.targets[usize::from(entry) - 1]),

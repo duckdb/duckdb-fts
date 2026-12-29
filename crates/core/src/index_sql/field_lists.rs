@@ -1,4 +1,4 @@
-//! `list_value(...)` expressions with one element per indexed field.
+//! SQL expressions over the indexed fields and their lengths.
 
 use crate::sql_template::Sql;
 
@@ -15,6 +15,13 @@ pub(super) fn field_length_aggregates(field_count: usize) -> Sql {
 
 pub(super) fn zero_field_lengths(field_count: usize) -> Sql {
     field_list(field_count, |_| "0::BIGINT".to_owned())
+}
+
+pub(super) fn total_field_length(field_id: usize) -> String {
+    format!(
+        "coalesce(sum(list_extract(docs.field_lens, {})), 0)::HUGEINT",
+        field_id + 1
+    )
 }
 
 #[cfg(test)]

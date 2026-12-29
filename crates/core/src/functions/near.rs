@@ -2,6 +2,7 @@
 
 use duckdb_neo::{
     DuckDBType, Result,
+    connection::Context,
     data_chunk::VectorCollection,
     extension::Extension,
     scalar::MicroScalar,
@@ -9,7 +10,7 @@ use duckdb_neo::{
     vector::{Elements, RowReader, Vector},
 };
 
-use super::{flatten_arguments, positional, signature};
+use super::{Arguments, positional, signature};
 
 /// One occurrence of a query term.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -113,8 +114,8 @@ where
         .collect()
 }
 
-fn exec(vectors: &mut VectorCollection, output: &mut Vector<'_, i64>) -> Result<()> {
-    flatten_arguments(vectors)?;
+fn exec(_context: &Context, vectors: &mut VectorCollection, mut output: Vector<'_, i64>) -> Result<()> {
+    vectors.flatten()?;
 
     let position_lists = vectors.get_vector_at::<List<i64>>(0)?.list_reader()?;
     let term_id_lists = vectors.get_vector_at::<List<i64>>(1)?.list_reader()?;
@@ -151,10 +152,7 @@ pub fn register(extension: &Extension) -> Result<()> {
     .param(positional::<i64>("width"))
     .return_type(i64::logical_type(extension)?);
 
-    MicroScalar::with_signature("fts_near_tf", signature, |_context, vectors, mut output| {
-        exec(vectors, &mut output)
-    })
-    .register(extension)
+    MicroScalar::with_signature("fts_near_tf", signature, exec).register(extension)
 }
 
 #[cfg(test)]

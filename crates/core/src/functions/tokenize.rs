@@ -17,10 +17,10 @@ use duckdb_neo::{
     vector::{Unknown, Vector, VectorReader},
 };
 
-use super::{TextReader, flatten_arguments, positional, signature};
+use super::{Arguments, TextReader, last_used::LastUsed, positional, signature};
 use crate::{
     index_sql::Tokenizer,
-    tokenizer::{OpenSearchTokens, Splitter, SplitterCache},
+    tokenizer::{OpenSearchTokens, Splitter},
     unicode::Normalization,
 };
 
@@ -34,7 +34,7 @@ struct TokenSpan {
 }
 
 /// The arguments the two configurable functions share.
-struct Arguments<'a> {
+struct Columns<'a> {
     texts: TextReader<'a>,
     tokenizers: TextReader<'a>,
     ignores: TextReader<'a>,
@@ -49,12 +49,12 @@ struct Row<'a> {
     ignore: Option<&'a str>,
 }
 
-impl<'a> Arguments<'a> {
+impl<'a> Columns<'a> {
     fn new(vectors: &'a VectorCollection) -> Result<Self> {
         Ok(Self {
-            texts: TextReader::new(vectors, 0)?,
-            tokenizers: TextReader::new(vectors, 1)?,
-            ignores: TextReader::new(vectors, 2)?,
+            texts: vectors.text_reader(0)?,
+            tokenizers: vectors.text_reader(1)?,
+            ignores: vectors.text_reader(2)?,
             strip_flags: vectors.get_vector_at::<bool>(3)?.reader()?,
             lower_flags: vectors.get_vector_at::<bool>(4)?.reader()?,
         })
@@ -84,6 +84,15 @@ impl<'a> Arguments<'a> {
     }
 }
 
+impl Row<'_> {
+    fn splitter<'s>(&self, splitters: &'s mut LastUsed<Splitter>) -> Result<Option<&'s Splitter>> {
+        match self.ignore {
+            Some(ignore) => Ok(Some(splitters.get(ignore, Splitter::new)?)),
+            None => Ok(None),
+        }
+    }
+}
+
 /// The tokens of the rows of a chunk. They are collected first, because the size of the result has to be set before
 /// it is written.
 #[derive(Default)]
@@ -104,7 +113,11 @@ impl<'a> TokenizedRows<'a> {
         self.rows.push(Some((text, start..self.spans.len())));
     }
 
-    fn write(&self, output: &mut Vector<'_, List<String>>) -> Result<()> {
+    fn push_null(&mut self) {
+        self.rows.push(None);
+    }
+
+    fn write(&self, mut output: Vector<'_, List<String>>) -> Result<()> {
         output.set_size(self.rows.len())?;
         output.set_child_size(self.spans.len())?;
 
@@ -122,7 +135,7 @@ impl<'a> TokenizedRows<'a> {
     }
 
     /// `origins` holds the input bytes of each of `spans`.
-    fn write_with_offsets(&self, origins: &[Range<usize>], output: &mut Vector<'_, List<TokenSpan>>) -> Result<()> {
+    fn write_with_offsets(&self, origins: &[Range<usize>], mut output: Vector<'_, List<TokenSpan>>) -> Result<()> {
         output.set_size(self.rows.len())?;
         output.set_child_size(self.spans.len())?;
 
@@ -157,19 +170,19 @@ struct Tokenize(Output);
 
 fn tokenize(
     vectors: &VectorCollection,
-    splitters: &mut SplitterCache,
-    output: &mut Vector<'_, List<String>>,
+    splitters: &mut LastUsed<Splitter>,
+    output: Vector<'_, List<String>>,
 ) -> Result<()> {
-    let arguments = Arguments::new(vectors)?;
+    let columns = Columns::new(vectors)?;
     let mut tokenized = TokenizedRows::default();
 
     for row in 0..vectors.row_count()? {
-        let Some(row) = arguments.get(row)? else {
-            tokenized.rows.push(None);
+        let Some(row) = columns.get(row)? else {
+            tokenized.push_null();
             continue;
         };
 
-        let splitter = row.ignore.map(|ignore| splitters.get(ignore)).transpose()?;
+        let splitter = row.splitter(splitters)?;
         tokenized.push(row.normalization.apply(row.text), splitter);
     }
     tokenized.write(output)
@@ -177,20 +190,20 @@ fn tokenize(
 
 fn tokenize_with_offsets(
     vectors: &VectorCollection,
-    splitters: &mut SplitterCache,
-    output: &mut Vector<'_, List<TokenSpan>>,
+    splitters: &mut LastUsed<Splitter>,
+    output: Vector<'_, List<TokenSpan>>,
 ) -> Result<()> {
-    let arguments = Arguments::new(vectors)?;
+    let columns = Columns::new(vectors)?;
     let mut tokenized = TokenizedRows::default();
     let mut origins = Vec::new();
 
     for row in 0..vectors.row_count()? {
-        let Some(row) = arguments.get(row)? else {
-            tokenized.rows.push(None);
+        let Some(row) = columns.get(row)? else {
+            tokenized.push_null();
             continue;
         };
 
-        let splitter = row.ignore.map(|ignore| splitters.get(ignore)).transpose()?;
+        let splitter = row.splitter(splitters)?;
         let (text, offsets) = row.normalization.apply_with_offsets(row.text);
         tokenized.push(text, splitter);
 
@@ -200,45 +213,49 @@ fn tokenize_with_offsets(
     tokenized.write_with_offsets(&origins, output)
 }
 
-fn tokenize_opensearch(vectors: &mut VectorCollection, output: &mut Vector<'_, List<String>>) -> Result<()> {
-    flatten_arguments(vectors)?;
+fn tokenize_opensearch(
+    _context: &Context,
+    vectors: &mut VectorCollection,
+    output: Vector<'_, List<String>>,
+) -> Result<()> {
+    vectors.flatten()?;
 
-    let texts = TextReader::new(vectors, 0)?;
+    let texts = vectors.text_reader(0)?;
     let mut tokenized = TokenizedRows::default();
 
     for row in 0..vectors.row_count()? {
         match texts.get(row)? {
             Some(text) => tokenized.push(Cow::Borrowed(text), None),
-            None => tokenized.rows.push(None),
+            None => tokenized.push_null(),
         }
     }
     tokenized.write(output)
 }
 
 impl ScalarInitCallbacks for Tokenize {
-    fn init(&self, _context: &Context, _input: ScalarInitInput<'_, Self>) -> Result<SplitterCache> {
-        Ok(SplitterCache::default())
+    fn init(&self, _context: &Context, _input: ScalarInitInput<'_, Self>) -> Result<LastUsed<Splitter>> {
+        Ok(LastUsed::default())
     }
 }
 
 impl ScalarCallbacks for Tokenize {
     type BindData = ();
-    type InitData = SplitterCache;
+    type InitData = LastUsed<Splitter>;
 
     fn exec(
         &self,
         _context: &Context,
         _input: ScalarExecInput<'_, Self>,
-        init_data: Option<&mut SplitterCache>,
+        init_data: Option<&mut LastUsed<Splitter>>,
         vectors: &mut VectorCollection,
         output: Vector<'_, Unknown>,
     ) -> Result<()> {
         let splitters = init_data.ok_or_else(|| Error::internal("fts_tokenize: the state of the worker is missing"))?;
-        flatten_arguments(vectors)?;
+        vectors.flatten()?;
 
         match self.0 {
-            Output::Tokens => tokenize(vectors, splitters, &mut output.cast()?),
-            Output::TokensWithOffsets => tokenize_with_offsets(vectors, splitters, &mut output.cast()?),
+            Output::Tokens => tokenize(vectors, splitters, output.cast()?),
+            Output::TokensWithOffsets => tokenize_with_offsets(vectors, splitters, output.cast()?),
         }
     }
 }
@@ -284,10 +301,5 @@ pub fn register(extension: &Extension) -> Result<()> {
     .param(positional::<String>("input"))
     .return_type(List::<String>::logical_type(extension)?);
 
-    MicroScalar::with_signature(
-        "fts_tokenize_opensearch_standard",
-        signature,
-        |_context, vectors, mut output| tokenize_opensearch(vectors, &mut output),
-    )
-    .register(extension)
+    MicroScalar::with_signature("fts_tokenize_opensearch_standard", signature, tokenize_opensearch).register(extension)
 }

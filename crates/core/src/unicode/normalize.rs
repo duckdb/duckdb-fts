@@ -24,7 +24,9 @@ impl Normalization {
         if self.changes_nothing() {
             return Cow::Borrowed(text);
         }
-        Cow::Owned(self.rewrite(text, &mut ()))
+
+        let (normalized, ()) = Rewriter::rewrite(self, text);
+        Cow::Owned(normalized)
     }
 
     /// Like [`Self::apply`], with a map from the result back to `text`.
@@ -38,8 +40,7 @@ impl Normalization {
             return (Cow::Borrowed(text), OffsetMap::identity(text.len()));
         }
 
-        let mut offsets = OffsetMapBuilder::default();
-        let normalized = self.rewrite(text, &mut offsets);
+        let (normalized, offsets) = Rewriter::<OffsetMapBuilder>::rewrite(self, text);
         (Cow::Owned(normalized), offsets.finish(text.len()))
     }
 
@@ -62,57 +63,70 @@ impl Normalization {
     fn changes_nothing(self) -> bool {
         !self.strip_accents && !self.lowercase
     }
+}
 
-    fn rewrite<R: OffsetRecorder>(self, text: &str, offsets: &mut R) -> String {
-        let mut output = String::with_capacity(text.len());
+struct Rewriter<R> {
+    normalization: Normalization,
+    output: String,
+    offsets: R,
+}
+
+impl<R: OffsetRecorder + Default> Rewriter<R> {
+    fn rewrite(normalization: Normalization, text: &str) -> (String, R) {
+        let mut rewriter = Self {
+            normalization,
+            output: String::with_capacity(text.len()),
+            offsets: R::default(),
+        };
+
         let mut position = 0;
         while position < text.len() {
             let ascii_end = position + ascii_prefix_len(&text.as_bytes()[position..]);
-            self.push_ascii(&text[position..ascii_end], &mut output);
-            offsets.push_ascii(position..ascii_end);
+            rewriter.push_ascii(&text[position..ascii_end], position);
 
             position = ascii_end;
             for c in text[ascii_end..].chars().take_while(|c| !c.is_ascii()) {
                 let end = position + c.len_utf8();
-                self.push_char(c, position..end, &mut output, offsets);
+                rewriter.push_char(c, position..end);
                 position = end;
             }
         }
-        output
+        (rewriter.output, rewriter.offsets)
     }
 
     #[inline]
-    fn push_ascii(self, ascii: &str, output: &mut String) {
-        let start = output.len();
-        output.push_str(ascii);
-        if self.lowercase {
-            output[start..].make_ascii_lowercase();
+    fn push_ascii(&mut self, ascii: &str, position: usize) {
+        let start = self.output.len();
+        self.output.push_str(ascii);
+        if self.normalization.lowercase {
+            self.output[start..].make_ascii_lowercase();
         }
+        self.offsets.push_ascii(position..position + ascii.len());
     }
 
     #[inline]
-    fn push_char<R: OffsetRecorder>(self, c: char, original: Range<usize>, output: &mut String, offsets: &mut R) {
+    fn push_char(&mut self, c: char, original: Range<usize>) {
         let mut normalized = c;
-        if self.strip_accents {
+        if self.normalization.strip_accents {
             let Some(base) = without_accent(c) else {
-                offsets.extend_last_char(original.end);
+                self.offsets.extend_last_char(original.end);
                 return;
             };
 
-            if let Some(syllable) = compose_with_last(output, base) {
-                output.pop();
-                output.push(syllable);
-                offsets.extend_last_char(original.end);
+            if let Some(syllable) = compose_with_last(&self.output, base) {
+                self.output.pop();
+                self.output.push(syllable);
+                self.offsets.extend_last_char(original.end);
                 return;
             }
             normalized = base;
         }
 
-        if self.lowercase {
+        if self.normalization.lowercase {
             normalized = lowercase(normalized);
         }
-        output.push(normalized);
-        offsets.push_char(normalized.len_utf8(), original);
+        self.output.push(normalized);
+        self.offsets.push_char(normalized.len_utf8(), original);
     }
 }
 

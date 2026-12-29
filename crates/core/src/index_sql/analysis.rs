@@ -8,14 +8,6 @@ use super::{
 };
 use crate::{sql_assets, sql_template::Sql};
 
-/// Renders the steps from raw tokens to indexed terms: stopword removal and stemming.
-#[derive(Clone, Copy)]
-pub(super) struct Analyzer<'a> {
-    fts_schema: &'a Sql,
-    stemmer: &'a str,
-    filter_stopwords: bool,
-}
-
 /// The columns of the token source that an analyzed token keeps besides its term.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum TokenProjection {
@@ -40,6 +32,14 @@ impl TokenProjection {
             Self::TokenPosition => ",\n       tokenized.token_position",
         }
     }
+}
+
+/// Renders the steps from raw tokens to indexed terms: stopword removal and stemming.
+#[derive(Clone, Copy)]
+pub(super) struct Analyzer<'a> {
+    fts_schema: &'a Sql,
+    stemmer: &'a str,
+    filter_stopwords: bool,
 }
 
 impl<'a> Analyzer<'a> {

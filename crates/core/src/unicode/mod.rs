@@ -4,6 +4,7 @@
 //! Changing it, or using the standard library's case mapping, would make existing indexes miss matches.
 
 mod char_map;
+mod char_table;
 mod normalize;
 mod offset_map;
 mod properties;

@@ -19,7 +19,7 @@ impl<'a> OpenSearchTokens<'a> {
     #[inline]
     fn char_at(&self, position: usize) -> Option<(char, CharProperties)> {
         let c = self.text[position..].chars().next()?;
-        Some((c, CharProperties::of(c)))
+        Some((c, CharProperties::from(c)))
     }
 
     /// Skips to the end of the token around `position`.
@@ -184,7 +184,7 @@ mod tests {
         fn everything_that_can_start_a_token_is_in_one(text in any_text()) {
             let spans: Vec<_> = OpenSearchTokens::new(&text).collect();
             for (position, c) in text.char_indices() {
-                let properties = CharProperties::of(c);
+                let properties = CharProperties::from(c);
                 if stands_alone(properties) || starts_token(c, properties) {
                     prop_assert!(spans.iter().any(|span| span.contains(&position)));
                 }

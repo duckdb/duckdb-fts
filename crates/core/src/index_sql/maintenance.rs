@@ -7,17 +7,17 @@ use duckdb_neo::Result;
 use super::{
     analysis::{Analyzer, TokenProjection},
     config::IndexConfig,
-    field_lists::{field_length_aggregates, field_list, zero_field_lengths},
+    field_lists::{field_length_aggregates, field_list, total_field_length, zero_field_lengths},
     names::IndexNames,
     triggers::{self, PhaseAction, TriggerGroup, TriggerPhase},
 };
 use crate::{
     sql_assets,
-    sql_template::{Binding, Sql},
+    sql_template::{Binding, Sql, Template},
 };
 
 pub(super) fn maintenance_script(config: &IndexConfig, names: &IndexNames, analyzer: &Analyzer) -> Result<Sql> {
-    let layout = TermsLayout::of(config);
+    let layout = TermsLayout::from(config);
     let mut scripts = vec![sql_assets::INCREMENTAL_INDEX_SETUP.render(&[
         ("index_name", &names.object("docs_name_idx")),
         ("fts_schema", &names.fts_schema),
@@ -52,8 +52,8 @@ enum TermsLayout {
     Layered,
 }
 
-impl TermsLayout {
-    fn of(config: &IndexConfig) -> Self {
+impl From<&IndexConfig> for TermsLayout {
+    fn from(config: &IndexConfig) -> Self {
         if config.layered_search {
             Self::Layered
         } else if config.cluster_terms {
@@ -214,14 +214,7 @@ impl PhaseScript<'_> {
 
     fn clustered_insert_triggers(&self) -> Result<Sql> {
         let fields_query = self.inserted_fields_query(false)?;
-        let token_ctes = sql_assets::CLUSTERED_INSERT_TOKEN_CTES.render(&[
-            ("new_docs_cte", &self.new_docs_with_existing_ids()?),
-            ("union_fields_query", &fields_query),
-            (
-                "analyzed_tokens",
-                &self.analyzer.token_stream(TokenProjection::DocidFieldid)?,
-            ),
-        ])?;
+        let token_ctes = self.insert_token_ctes(&fields_query, TokenProjection::DocidFieldid)?;
 
         self.render_insert_triggers(
             &triggers::CLUSTERED_INSERT,
@@ -283,7 +276,7 @@ impl PhaseScript<'_> {
     }
 
     fn insert_token_ctes(&self, fields_query: &Sql, projection: TokenProjection) -> Result<Sql> {
-        sql_assets::LAYERED_INSERT_TOKEN_CTES.render(&[
+        sql_assets::INSERT_TOKEN_CTES.render(&[
             ("new_docs_cte", &self.new_docs_with_existing_ids()?),
             ("union_fields_query", fields_query),
             ("analyzed_tokens", &self.analyzer.token_stream(projection)?),
@@ -292,21 +285,21 @@ impl PhaseScript<'_> {
 
     /// The new documents with the ids that the first trigger of the phase gives them.
     fn new_docs_with_next_ids(&self) -> Result<Sql> {
-        sql_assets::INSERT_DOCS_CTE.render(&self.new_docs_bindings(&self.new_docs_columns()))
+        self.new_docs(sql_assets::INSERT_DOCS_CTE)
     }
 
     /// The new documents with the same ids, for the triggers that run after the first one.
     fn new_docs_with_existing_ids(&self) -> Result<Sql> {
-        sql_assets::INSERT_TOKEN_DOCS_CTE.render(&self.new_docs_bindings(&self.new_docs_columns()))
+        self.new_docs(sql_assets::INSERT_TOKEN_DOCS_CTE)
     }
 
-    fn new_docs_bindings<'a>(&'a self, columns: &'a Sql) -> [Binding<'a>; 4] {
-        [
+    fn new_docs(&self, template: Template) -> Result<Sql> {
+        template.render(&[
             ("fts_schema", &self.names.fts_schema),
             ("input_id", &self.input_id),
             ("new_rows", &self.rows),
-            ("input_value_select_list", columns),
-        ]
+            ("input_value_select_list", &self.new_docs_columns()),
+        ])
     }
 
     fn new_docs_columns(&self) -> Sql {
@@ -415,10 +408,8 @@ impl PhaseScript<'_> {
 fn delta_field_lengths(field_count: usize) -> Sql {
     let columns: Vec<Sql> = (0..field_count)
         .map(|field_id| {
-            let position = field_id + 1;
-            Sql::trusted(format!(
-                "coalesce(sum(list_extract(docs.field_lens, {position})), 0)::HUGEINT AS field_len_{field_id}"
-            ))
+            let total = total_field_length(field_id);
+            Sql::trusted(format!("{total} AS field_len_{field_id}"))
         })
         .collect();
     Sql::join(&columns, ",\n                       ")
