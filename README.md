@@ -14,7 +14,7 @@ LOAD fts;
 
 ## Usage
 
-The extension adds two `PRAGMA` statements to DuckDB: one to create, and one to drop an index. Additionally, a scalar macro `stem` is added, which is used internally by the extension. Each index schema also contains search macros and an `analyze_text` table macro configured for that index.
+The extension adds `PRAGMA` statements to DuckDB to create and drop an index, and one to add the structured query macros to an existing index. Additionally, a scalar function `stem` is added, which is used internally by the extension. Each index schema also contains search macros and an `analyze_text` table macro configured for that index.
 
 ### `PRAGMA create_fts_index`
 
@@ -37,7 +37,7 @@ create_fts_index(input_table, input_id, *input_values, stemmer = 'porter',
 | `input_id` | `VARCHAR` | Column name of document identifier, e.g., `'document_identifier'` |
 | `input_values…` | `VARCHAR` | Column names of the text fields to be indexed (vararg), e.g., `'text_field_1'`, `'text_field_2'`, ..., `'text_field_N'`, or `'\*'` for all columns in input_table of type `VARCHAR` |
 | `stemmer` | `VARCHAR` | The type of stemmer to be used. One of `'arabic'`, `'armenian'`, `'basque'`, `'catalan'`, `'czech'`, `'danish'`, `'dutch'`, `'dutch_porter'`, `'english'`, `'esperanto'`, `'estonian'`, `'finnish'`, `'french'`, `'german'`, `'greek'`, `'hindi'`, `'hungarian'`, `'indonesian'`, `'irish'`, `'italian'`, `'lithuanian'`, `'nepali'`, `'norwegian'`, `'persian'`, `'polish'`, `'porter'`, `'portuguese'`, `'romanian'`, `'russian'`, `'serbian'`, `'sesotho'`, `'spanish'`, `'swedish'`, `'tamil'`, `'turkish'`, `'yiddish'`, or `'none'` if no stemming is to be used. Defaults to `'porter'` |
-| `tokenizer` | `VARCHAR` | Tokenizer to use. `'regex'` keeps the legacy regex-split behavior. `'opensearch_standard'` uses an OpenSearch/Lucene standard-tokenizer compatibility mode that splits Han, Hiragana, and Katakana into single-character tokens while preserving word runs for scripts such as Hebrew, Cyrillic, Arabic, Latin, and Hangul. Defaults to `'regex'` |
+| `tokenizer` | `VARCHAR` | Tokenizer to use. `'regex'` keeps the legacy regex-split behavior. `'opensearch_standard'` uses an OpenSearch/Lucene standard-tokenizer compatibility mode that splits Han and Hiragana into single-character tokens while preserving word runs for scripts such as Hebrew, Cyrillic, Arabic, Latin, Katakana, and Hangul. Defaults to `'regex'` |
 | `stopwords` | `VARCHAR` | Qualified name of table containing a single `VARCHAR` column containing the desired stopwords, or `'none'` if no stopwords are to be used. Defaults to `'english'` for a pre-defined list of 571 English stopwords |
 | `ignore` | `VARCHAR` | Regular expression of patterns to be ignored by the `'regex'` tokenizer. Defaults to a punctuation and digit pattern |
 | `strip_accents` | `BOOLEAN` | Whether to remove accents (e.g., convert `á` to `a`). Defaults to `1` for `'regex'` and `0` for `'opensearch_standard'`. `strip_accents=true` is not supported with `'opensearch_standard'` because OpenSearch's standard analyzer lowercases tokens but does not strip accents |
@@ -670,11 +670,77 @@ FROM fts_main_animal_sounds.search_layered_bm25(
 
 ## Stemmers
 
-The extension bundles the [Snowball](https://snowballstem.org/) stemming
-library (vendored under `third_party/snowball/`).
+The extension uses the stemmers of [Snowball](https://snowballstem.org/), as
+Rust code that the Snowball compiler generated (`crates/snowball`).
 
 Starting with the upgrade to Snowball v3, the previously available
-`'german2'` and `'kraaij_pohlmann'` stemmers (legacy variants that were
-undocumented but accepted by the underlying library) have been removed
-upstream. If you relied on them, rebuild the FTS index with one of the
-documented stemmers instead.
+`'german2'` stemmer (a legacy variant that was undocumented but accepted by the
+underlying library) has been removed upstream. If you relied on it, rebuild the
+FTS index with one of the documented stemmers instead. `'kraaij_pohlmann'` is
+now another name for `'dutch'`.
+
+## Development
+
+The extension is written in Rust on
+[duckdb-neo](https://github.com/duckdb/duckdb-rs/tree/main/crates/duckdb-neo),
+a wrapper for DuckDB's C API v2, and follows the layout of the
+[Rust extension template](https://github.com/duckdb/extension-template-rs):
+
+| Crate | Content |
+|:--|:--|
+| `crates/core` (`fts_core`) | The pragmas, the scalar functions and the SQL of the index and its macros (`src/sql`) |
+| `crates/snowball` (`fts_snowball`) | The generated stemmers |
+| `crates/native` (`fts`) | The loadable extension |
+| `crates/wasm` (`fts_wasm`) | The extension for DuckDB-Wasm (`make wasm_eh`) |
+
+Building it needs the Rust toolchain, Python 3 with `venv`, Make and Git:
+
+```shell
+git submodule update --init extension-ci-tools
+make configure   # Python venv for the build scripts
+make release     # build/release/fts.duckdb_extension
+```
+
+The extension uses the unstable C API, so a binary only loads into the DuckDB
+version it was built for: `TARGET_DUCKDB_VERSION` in the `Makefile`, which is
+the version duckdb-neo is pinned to. To move to another version, change it
+together with the `duckdb-neo` revision in `Cargo.toml`, the `api_version` in
+`crates/native` and `crates/wasm`, the `duckdb` submodule,
+`.github/duckdb-version` and `.github/workflows/MainDistributionPipeline.yml`.
+
+### Tests
+
+```shell
+cargo test --workspace   # unit and property tests, no DuckDB needed
+make test_release        # SQL tests in test/sql
+```
+
+The SQL tests run with DuckDB's own test runner in a build of the target
+version, by default `build/reldebug` of the `duckdb` submodule or of a
+`../duckdb` checkout. The build has to be given the version it is, because the
+extension only loads into a DuckDB that names itself like that:
+
+```shell
+git submodule update --init duckdb
+cd duckdb && DUCKDB_VERSION=v2.1.0-alpha62611 BUILD_EXTENSIONS=json make reldebug
+```
+
+Set `DUCKDB_SOURCE_DIR` and `DUCKDB_BUILD_DIR` to use another build, and call
+the script directly to run some of the tests:
+
+```shell
+python3 scripts/run_sql_tests.py --extension build/release/fts.duckdb_extension \
+    --duckdb-source ../duckdb --duckdb-build ../duckdb/build/reldebug \
+    test/sql/fts/test_near_search.test
+```
+
+### Benchmarks
+
+`scripts/run_benchmarks.py` runs the benchmarks in `benchmark/` with the DuckDB
+CLI, and compares two builds of the extension:
+
+```shell
+python3 scripts/run_benchmarks.py .github/regression/fts_layered.csv \
+    --duckdb ../duckdb/build/release/duckdb \
+    --extension build/release/fts.duckdb_extension --baseline /path/to/other/fts.duckdb_extension
+```
