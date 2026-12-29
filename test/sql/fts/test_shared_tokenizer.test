@@ -4,10 +4,14 @@
 
 require fts
 
+# Stripping accents from a text that is not ASCII ends it at the first NUL. Existing indexes depend on it.
+statement ok
+CREATE MACRO strip(s) AS strip_accents(CASE WHEN strlen(s) > length(s) THEN split_part(s, chr(0), 1) ELSE s END)
+
 statement ok
 CREATE MACRO legacy_normalize(s, strip, fold) AS
-    CASE WHEN fold THEN lower(CASE WHEN strip THEN strip_accents(s::VARCHAR) ELSE s::VARCHAR END)
-         ELSE CASE WHEN strip THEN strip_accents(s::VARCHAR) ELSE s::VARCHAR END END
+    CASE WHEN fold THEN lower(CASE WHEN strip THEN strip(s::VARCHAR) ELSE s::VARCHAR END)
+         ELSE CASE WHEN strip THEN strip(s::VARCHAR) ELSE s::VARCHAR END END
 
 statement ok
 CREATE TABLE inputs(s VARCHAR)
