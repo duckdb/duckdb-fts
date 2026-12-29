@@ -80,7 +80,7 @@ signal
 
 # Regex text is quoted as a string literal before it enters the SQL template.
 # Quotes, dollar markers, and template-like text must remain ordinary regex
-# content rather than affecting C++ or template parsing.
+# content rather than affecting template parsing.
 statement ok
 CREATE TABLE template_ignore_docs(id VARCHAR, body VARCHAR)
 

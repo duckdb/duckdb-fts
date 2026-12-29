@@ -273,6 +273,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
+name = "fts"
+version = "0.1.0"
+dependencies = [
+ "duckdb-neo",
+ "fts_core",
+]
+
+[[package]]
 name = "fts_core"
 version = "0.1.0"
 dependencies = [
@@ -287,6 +295,14 @@ name = "fts_snowball"
 version = "0.1.0"
 dependencies = [
  "proptest",
+]
+
+[[package]]
+name = "fts_wasm"
+version = "0.1.0"
+dependencies = [
+ "duckdb-neo",
+ "fts_core",
 ]
 
 [[package]]

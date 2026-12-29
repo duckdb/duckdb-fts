@@ -1,18 +1,25 @@
 # name: test/sql/fts/test_invalid_utf8.test
-# description: Functions that decode UTF-8 can be caught by TRY on invalid input
+# description: Highlighting never splits a character, which would produce invalid UTF-8
 # group: [fts]
 
 require fts
 
-# fts_render_highlight can split a multibyte character, producing invalid UTF-8
-query I
-WITH broken AS (SELECT fts_render_highlight('é', []::UINTEGER[], []::UINTEGER[], '', '', 1, 2, false, false, '') AS s)
-SELECT TRY(fts_tokenize_opensearch_standard(s)) FROM broken;
+# A window or span that starts or ends inside a character moves to the start of the character.
+query IIII
+SELECT fts_render_highlight('é', []::UINTEGER[], []::UINTEGER[], '', '', 1, 2, false, false, ''),
+       fts_render_highlight('aéb', []::UINTEGER[], []::UINTEGER[], '', '', 0, 2, false, false, ''),
+       fts_render_highlight('aéb', [2]::UINTEGER[], [4]::UINTEGER[], '<', '>', 0, 4, false, false, ''),
+       fts_render_highlight('日本', [0]::UINTEGER[], [4]::UINTEGER[], '<', '>', 0, 6, false, false, '')
 ----
-NULL
+é	a	a<éb>	<日>本
 
+# The functions that decode the text accept every result.
 query I
-WITH broken AS (SELECT fts_render_highlight('é', []::UINTEGER[], []::UINTEGER[], '', '', 1, 2, false, false, '') AS s)
-SELECT TRY(fts_analyze_pattern(s, 'wildcard')) FROM broken;
+SELECT count(*)
+FROM (SELECT fts_render_highlight('aé日😀b', [i]::UINTEGER[], [j]::UINTEGER[], '<', '>', i::UINTEGER, j::UINTEGER, true, true, '…') AS s
+      FROM range(0, 13) a(i), range(0, 13) b(j))
+WHERE fts_tokenize_opensearch_standard(s) IS NULL
+   OR fts_tokenize(s, 'regex', '[<>]', true, true) IS NULL
+   OR fts_analyze_pattern(s, 'wildcard') IS NULL
 ----
-NULL
+0
