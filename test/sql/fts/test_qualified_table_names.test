@@ -1,0 +1,193 @@
+# name: test/sql/fts/test_qualified_table_names.test
+# description: How the pragmas resolve qualified, quoted and differently cased table names
+# group: [fts]
+
+require fts
+
+require skip_reload
+
+require no_alternative_verify
+
+statement ok
+ATTACH ':memory:' AS first_db
+
+statement ok
+USE first_db
+
+statement ok
+CREATE TABLE Docs(Id INTEGER, Body VARCHAR)
+
+statement ok
+INSERT INTO Docs VALUES (1, 'first')
+
+# Names are case-insensitive. The index is called what the pragma was given.
+statement ok
+PRAGMA create_fts_index('DOCS', 'ID', 'BODY', stemmer='none', stopwords='none')
+
+query I
+SELECT schema_name FROM duckdb_schemas() WHERE schema_name ILIKE 'fts%'
+----
+fts_main_DOCS
+
+query I
+SELECT fts_main_docs.match_bm25(Id, 'first') IS NOT NULL FROM Docs
+----
+true
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body')
+----
+a FTS index already exists on table 'main.docs'
+
+statement ok
+PRAGMA create_fts_index('MAIN.dOcs', 'id', 'body', overwrite=true)
+
+query I
+SELECT schema_name FROM duckdb_schemas() WHERE schema_name ILIKE 'fts%'
+----
+fts_MAIN_dOcs
+
+statement ok
+PRAGMA drop_fts_index('First_DB.main.docs')
+
+query I
+SELECT count(*) FROM duckdb_schemas() WHERE schema_name ILIKE 'fts%'
+----
+0
+
+# Quoted parts can contain dots and doubled quotes.
+statement ok
+ATTACH ':memory:' AS "other.db"
+
+statement ok
+CREATE SCHEMA "other.db"."s.p"
+
+statement ok
+CREATE TABLE "other.db"."s.p"."d""o.c" AS SELECT 1 AS id, 'dotted' AS body
+
+statement ok
+PRAGMA create_fts_index('"other.db"."s.p"."d""o.c"', 'id', 'body', stemmer='none', stopwords='none')
+
+query II
+SELECT term, "other.db"."fts_s.p_d""o.c".match_bm25(1, 'dotted') IS NOT NULL
+FROM "other.db"."fts_s.p_d""o.c".dict
+----
+dotted	true
+
+statement error
+PRAGMA drop_fts_index('"s.p"."d""o.c"')
+----
+Catalog Error: a FTS index does not exist on table 's.p.d"o.c'
+
+statement ok
+PRAGMA drop_fts_index('"other.db"."s.p"."d""o.c"')
+
+statement error
+PRAGMA drop_fts_index('"other.db"."s.p"."d""o.c"')
+----
+Catalog Error: a FTS index does not exist on table 's.p.d"o.c'
+
+# Malformed names
+foreach pragma create_fts_index('{name}','id','body') drop_fts_index('{name}')
+
+foreach name . .a a..b "" a.""
+
+statement error
+PRAGMA {pragma}
+----
+<REGEX>:Invalid Input Error: Zero-length (delimited )?identifier in qualified name!.*
+
+endloop
+
+foreach name a"b".c "a"b.c
+
+statement error
+PRAGMA {pragma}
+----
+<REGEX>:Invalid Input Error: Unexpected .*quote.* in .*qualified name.*
+
+endloop
+
+endloop
+
+# DuckDB ignores a dot at the end of a name
+statement error
+PRAGMA create_fts_index('missing.', 'id', 'body')
+----
+Catalog Error: Table with name main.missing does not exist!
+
+statement error
+PRAGMA create_fts_index('', 'id', 'body')
+----
+Invalid Input Error: Zero-length identifier in qualified name! (input: )
+
+statement error
+PRAGMA create_fts_index('main."docs', 'id', 'body')
+----
+Invalid Input Error: Unterminated quote in qualified name! (input: main."docs)
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', stopwords='main."docs')
+----
+Invalid Input Error: Unterminated quote in qualified name! (input: main."docs)
+
+statement error
+PRAGMA create_fts_index('missing_db.main.docs', 'id', 'body')
+----
+Catalog Error: Table with name main.docs does not exist!
+
+# The same name in another database is another table with its own index.
+statement ok
+CREATE TABLE "other.db".main.docs AS SELECT 1 AS id, 'second' AS body
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', stemmer='none', stopwords='none')
+
+statement ok
+PRAGMA create_fts_index('"other.db".main.docs', 'id', 'body', stemmer='none', stopwords='none')
+
+query II
+SELECT (SELECT term FROM first_db.fts_main_docs.dict), (SELECT term FROM "other.db".fts_main_docs.dict)
+----
+first	second
+
+# An unqualified name follows USE.
+statement ok
+USE "other.db"
+
+statement ok
+PRAGMA drop_fts_index('docs')
+
+query I
+SELECT database_name FROM duckdb_schemas() WHERE schema_name = 'fts_main_docs'
+----
+first_db
+
+statement ok
+CREATE SCHEMA s
+
+statement ok
+CREATE TABLE s.docs AS SELECT 1 AS id, 'third' AS body
+
+statement ok
+USE "other.db".s
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', stemmer='none', stopwords='none')
+
+query I
+SELECT term FROM "other.db".fts_s_docs.dict
+----
+third
+
+# Only the first schema of the search path is searched.
+statement ok
+CREATE TABLE "other.db".main.elsewhere AS SELECT 1 AS id, 'fourth' AS body
+
+statement ok
+SET search_path = 's,main'
+
+statement error
+PRAGMA create_fts_index('elsewhere', 'id', 'body')
+----
+Catalog Error: Table with name s.elsewhere does not exist!

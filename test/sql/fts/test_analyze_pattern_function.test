@@ -1,0 +1,80 @@
+# name: test/sql/fts/test_analyze_pattern_function.test
+# description: fts_analyze_pattern called directly: invalid arguments, escapes, lookup choice and many rows
+# group: [fts]
+
+require fts
+
+# NULLs and unknown modes are reported in the result, which is never NULL.
+query IIIII
+SELECT pattern, mode, a.verification_pattern, coalesce(a.lookup_kind, a.lookup_literal), a.error_message
+FROM (
+    SELECT i, pattern, mode, fts_analyze_pattern(pattern, mode) AS a
+    FROM (VALUES (1, NULL, 'wildcard'), (2, NULL, NULL), (3, 'ab', NULL), (4, 'ab', 'glob'), (5, '', 'regex'),
+                 (6, '', NULL)) v(i, pattern, mode)
+)
+ORDER BY i
+----
+NULL	wildcard	(empty)	NULL	pattern must not be NULL
+NULL	NULL	(empty)	NULL	pattern must not be NULL
+ab	NULL	(empty)	NULL	pattern mode must be wildcard or regex
+ab	glob	(empty)	NULL	pattern mode must be wildcard or regex
+(empty)	regex	(empty)	NULL	pattern must not be empty
+(empty)	NULL	(empty)	NULL	pattern mode must be wildcard or regex
+
+query II
+SELECT fts_analyze_pattern(NULL, 'regex').error_message, fts_analyze_pattern('ab', NULL).error_message
+----
+pattern must not be NULL	pattern mode must be wildcard or regex
+
+# A prefix of two characters is preferred, then the first of the longest literals of three.
+query IIII
+SELECT pattern, a.verification_pattern, a.lookup_kind, a.lookup_literal
+FROM (
+    SELECT i, pattern, fts_analyze_pattern(pattern, mode) AS a
+    FROM (VALUES (1, 'ab*cdefg', 'WildCard'), (2, 'a*bcd?efg', 'wildcard'), (3, '*abc?defg', 'wildcard'),
+                 (4, 'a\*b\?.c*', 'wildcard'), (5, '\日本*', 'wildcard'),
+                 (6, 'abc*', 'REGEX'), (7, 'ab?cde', 'regex'), (8, 'a+bcd{2}efgh', 'regex'), (9, '[a\]]bcd\.', 'regex'),
+                 (10, 'ab{0,1000}cde', 'regex')) v(i, pattern, mode)
+)
+ORDER BY i
+----
+ab*cdefg	ab.*cdefg	prefix	ab
+a*bcd?efg	a.*bcd.efg	gram	bcd
+*abc?defg	.*abc.defg	gram	defg
+a\*b\?.c*	a\*b\?\.c.*	prefix	a*b?.c
+\日本*	日本.*	prefix	日本
+abc*	abc*	prefix	ab
+ab?cde	ab?cde	gram	cde
+a+bcd{2}efgh	a+bcd{2}efgh	gram	efgh
+[a\]]bcd\.	[a\]]bcd\.	gram	bcd.
+ab{0,1000}cde	ab{0,1000}cde	gram	cde
+
+query II
+SELECT pattern, fts_analyze_pattern(pattern, 'regex').error_message
+FROM (VALUES (1, 'ab\'), (2, 'ab[c'), (3, 'ab[]'), (4, 'ab{x}'), (5, 'ab{2'), (6, '*ab'), (7, 'ab+?'), (8, 'ab]')) v(i, pattern)
+ORDER BY i
+----
+ab\	regex pattern must not end with an escape character
+ab[c	regex pattern contains an invalid character class
+ab[]	regex pattern contains an invalid character class
+ab{x}	regex pattern contains an invalid quantifier
+ab{2	regex pattern contains an invalid quantifier
+*ab	regex pattern contains a quantifier without an atom
+ab+?	regex pattern contains a quantifier without an atom
+ab]	regex pattern contains a quantifier without an atom
+
+# Many rows, alternating between both modes, errors and NULLs
+query I
+SELECT count(*)
+FROM (
+    SELECT i, fts_analyze_pattern(CASE i % 4 WHEN 3 THEN NULL ELSE 'x' || i || '*' END,
+                                  CASE i % 4 WHEN 0 THEN 'wildcard' WHEN 1 THEN 'regex' ELSE 'none' END) AS a
+    FROM range(10, 5010) r(i)
+)
+WHERE a IS DISTINCT FROM CASE i % 4
+    WHEN 0 THEN {'verification_pattern': 'x' || i || '.*', 'lookup_kind': 'prefix', 'lookup_literal': 'x' || i, 'error_message': NULL}
+    WHEN 1 THEN {'verification_pattern': 'x' || i || '*', 'lookup_kind': 'prefix', 'lookup_literal': 'x' || i // 10, 'error_message': NULL}
+    WHEN 2 THEN {'verification_pattern': '', 'lookup_kind': NULL, 'lookup_literal': NULL, 'error_message': 'pattern mode must be wildcard or regex'}
+    ELSE {'verification_pattern': '', 'lookup_kind': NULL, 'lookup_literal': NULL, 'error_message': 'pattern must not be NULL'} END
+----
+0

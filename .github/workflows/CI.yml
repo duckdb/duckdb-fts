@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  checks:
+    name: Rust checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+  # The distribution pipeline has no test runner for this DuckDB version, so the SQL tests run here.
+  sql-tests:
+    name: SQL tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install --yes ccache ninja-build
+
+      - uses: ./duckdb/.github/actions/ccache-action
+        with:
+          key: fts-sql-tests
+
+      - name: Build DuckDB
+        working-directory: duckdb
+        env:
+          BUILD_EXTENSIONS: json
+          GEN: ninja
+        # An extension only loads into a DuckDB of the exact version it names
+        run: DUCKDB_VERSION="$(sed -n 's/^TARGET_DUCKDB_VERSION=//p' ../Makefile)" make reldebug
+
+      - name: Build the extension
+        run: |
+          make configure
+          make debug
+
+      - name: Run the SQL tests
+        run: make test_debug

@@ -1,0 +1,35 @@
+# name: test/sql/fts/test_function_signatures.test
+# description: Names and types that existing indexes and callers depend on
+# group: [fts]
+
+require fts
+
+query IIII
+SELECT function_name, function_type, parameter_types, return_type
+FROM duckdb_functions()
+WHERE extension_name = 'fts'
+ORDER BY function_name
+----
+create_fts_boolean_query_macros	pragma	[VARCHAR]	NULL
+create_fts_index	pragma	[VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, ANY, ANY, ANY, ANY, ANY, ANY]	NULL
+drop_fts_index	pragma	[VARCHAR]	NULL
+fts_analyze_pattern	scalar	[VARCHAR, VARCHAR]	STRUCT(verification_pattern VARCHAR, lookup_kind VARCHAR, lookup_literal VARCHAR, error_message VARCHAR)
+fts_near_tf	scalar	['BIGINT[]', 'BIGINT[]', BIGINT, BIGINT]	BIGINT
+fts_render_highlight	scalar	[VARCHAR, 'UINTEGER[]', 'UINTEGER[]', VARCHAR, VARCHAR, UINTEGER, UINTEGER, BOOLEAN, BOOLEAN, VARCHAR]	VARCHAR
+fts_tokenize	scalar	[VARCHAR, VARCHAR, VARCHAR, BOOLEAN, BOOLEAN]	VARCHAR[]
+fts_tokenize_opensearch_standard	scalar	[VARCHAR]	VARCHAR[]
+fts_tokenize_spans	scalar	[VARCHAR, VARCHAR, VARCHAR, BOOLEAN, BOOLEAN]	STRUCT(raw_term VARCHAR, start_offset UINTEGER, end_offset UINTEGER)[]
+stem	scalar	[VARCHAR, VARCHAR]	VARCHAR
+
+query I
+SELECT parameters FROM duckdb_functions() WHERE function_name = 'create_fts_index'
+----
+[input_table, input_id, stemmer, tokenizer, stopwords, ignore, strip_accents, lower, overwrite, incremental, cluster_terms, layered_search]
+
+# The results depend only on the arguments, which generated columns need.
+query I
+SELECT count(*)
+FROM duckdb_functions()
+WHERE extension_name = 'fts' AND function_type = 'scalar' AND (stability <> 'CONSISTENT' OR has_side_effects)
+----
+0

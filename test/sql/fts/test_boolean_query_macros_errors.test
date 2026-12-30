@@ -1,0 +1,54 @@
+# name: test/sql/fts/test_boolean_query_macros_errors.test
+# description: Errors of create_fts_boolean_query_macros
+# group: [fts]
+
+require fts
+
+require no_alternative_verify
+
+statement ok
+CREATE TABLE docs AS SELECT 1 AS id, 'quack' AS body
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', layered_search=true)
+
+# Without json, the index has no structured macros, and they cannot be added.
+query I
+SELECT count(*) FROM duckdb_functions() WHERE schema_name = 'fts_main_docs' AND function_name LIKE '%\_query' ESCAPE '\'
+----
+0
+
+statement error
+PRAGMA create_fts_boolean_query_macros('docs')
+----
+Invalid Input Error: create_fts_boolean_query_macros requires the json extension to be loaded first
+
+require json
+
+statement error
+PRAGMA create_fts_boolean_query_macros(NULL)
+----
+Invalid Input Error: value is NULL
+
+statement error
+PRAGMA create_fts_boolean_query_macros('missing')
+----
+Catalog Error: a FTS index does not exist on table 'main.missing'. Create one with 'PRAGMA create_fts_index()'.
+
+statement error
+PRAGMA create_fts_boolean_query_macros('a.b.c.d')
+----
+Invalid Input Error: A qualified name must have between one and three parts
+
+# Adding them again replaces them.
+loop i 0 2
+
+statement ok
+PRAGMA create_fts_boolean_query_macros('main.docs')
+
+endloop
+
+query I
+SELECT count(*) FROM duckdb_functions() WHERE schema_name = 'fts_main_docs' AND function_name LIKE '%\_query' ESCAPE '\'
+----
+2

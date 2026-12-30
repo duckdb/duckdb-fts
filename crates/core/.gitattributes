@@ -1,0 +1,2 @@
+# The SQL files are embedded verbatim, so a checkout must not convert their line endings.
+/src/sql/**/*.sql text eol=lf

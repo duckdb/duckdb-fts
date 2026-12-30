@@ -1,0 +1,22 @@
+[workspace]
+members = ["crates/snowball", "crates/core", "crates/native", "crates/wasm"]
+default-members = ["crates/native"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+duckdb-neo = { git = "https://github.com/duckdb/duckdb-rs", rev = "bcc359d", features = ["build-extension"] }
+fts_core = { path = "crates/core" }
+fts_snowball = { path = "crates/snowball" }
+proptest = { version = "1", default-features = false, features = ["std"] }
+# RE2's own character tables are used, so the Unicode tables of the crate stay out.
+regex = { version = "1", default-features = false, features = ["std", "perf"] }
+
+[profile.release]
+lto = true
+strip = true

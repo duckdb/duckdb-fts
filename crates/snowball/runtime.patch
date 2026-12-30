@@ -1,0 +1,121 @@
+--- a/snowball_env.rs
++++ b/snowball_env.rs
+@@ -1,9 +1,8 @@
+-use std::borrow::Cow;
+ use crate::snowball::Among;
+ 
+ #[derive(Debug, Clone)]
+-pub struct SnowballEnv<'a> {
+-    pub current: Cow<'a, str>,
++pub struct SnowballEnv {
++    pub current: String,
+     pub cursor: i32,
+     pub limit: i32,
+     pub limit_backward: i32,
+@@ -12,65 +11,58 @@
+ }
+ 
+ 
+-impl<'a> SnowballEnv<'a> {
+-    pub fn create(value: &'a str) -> Self {
+-        let len = value.len();
++impl SnowballEnv {
++    pub fn create() -> Self {
+         SnowballEnv {
+-            current: Cow::from(value),
++            current: String::new(),
+             cursor: 0,
+-            limit: len as i32,
++            limit: 0,
+             limit_backward: 0,
+             bra: 0,
+-            ket: len as i32,
++            ket: 0,
+         }
+     }
+ 
+-    pub fn get_current(self) -> Cow<'a, str> {
+-        self.current
+-    }
+-
+-    pub fn set_current(&mut self, current: &'a str) {
+-        self.current = Cow::from(current);
+-    }
+-
+-    pub fn set_current_s(&mut self, current: String) {
+-        self.current = Cow::from(current);
++    /// Start on a new word, reusing the buffer of the previous one
++    pub fn set_current(&mut self, current: &str) {
++        let len = current.len() as i32;
++        self.current.clear();
++        self.current.push_str(current);
++        self.cursor = 0;
++        self.limit = len;
++        self.limit_backward = 0;
++        self.bra = 0;
++        self.ket = len;
+     }
+ 
+     fn replace_s(&mut self, bra: i32, ket: i32, s: &str) -> i32 {
+         let adjustment = s.len() as i32 - (ket - bra);
+-        let mut result = String::with_capacity(self.current.len());
+-        {
+-            let (lhs, _) = self.current.split_at(bra as usize);
+-            let (_, rhs) = self.current.split_at(ket as usize);
+-            result.push_str(lhs);
+-            result.push_str(s);
+-            result.push_str(rhs);
++        if ket as usize == self.current.len() {
++            // Most replacements are at the end of the word
++            self.current.truncate(bra as usize);
++            self.current.push_str(s);
++        } else {
++            self.current.replace_range(bra as usize..ket as usize, s);
+         }
+-        // ... not very nice...
+-        let new_lim = self.limit + adjustment;
+-        self.limit = new_lim;
+-        if self.cursor >= ket {
+-            let new_cur = self.cursor + adjustment;
+-            self.cursor = new_cur;
+-        } else if self.cursor > bra {
+-            self.cursor = bra
++        if adjustment != 0 {
++            self.limit += adjustment;
++            if self.cursor >= ket {
++                self.cursor += adjustment;
++            } else if self.cursor > bra {
++                self.cursor = bra
++            }
+         }
+-        self.current = Cow::from(result);
+         adjustment
+     }
+ 
+     /// Check if s is after cursor.
+     /// If so, move cursor to the end of s
+     pub fn eq_s(&mut self, s: &str) -> bool {
+-        if self.cursor >= self.limit {
++        if self.limit - self.cursor < s.len() as i32 {
+             return false;
+         }
+-        if self.current[(self.cursor as usize)..].starts_with(s) {
++        if self.current.as_bytes()[self.cursor as usize..].starts_with(s.as_bytes()) {
+             self.cursor += s.len() as i32;
+-            while !self.current.is_char_boundary(self.cursor as usize) {
+-                self.cursor += 1;
+-            }
+             true
+         } else {
+             false
+@@ -82,9 +74,7 @@
+     pub fn eq_s_b(&mut self, s: &str) -> bool {
+         if (self.cursor - self.limit_backward) < s.len() as i32 {
+             false
+-            // Check if cursor -s.len is a char boundary. if not well... return false obv
+-        } else if !self.current.is_char_boundary(self.cursor as usize - s.len()) ||
+-                  !self.current[self.cursor as usize - s.len()..].starts_with(s) {
++        } else if !self.current.as_bytes()[..self.cursor as usize].ends_with(s.as_bytes()) {
+             false
+         } else {
+             self.cursor -= s.len() as i32;

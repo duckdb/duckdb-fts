@@ -1,0 +1,61 @@
+# name: test/sql/fts/test_stem_arguments.test
+# description: NULLs, names and unusual words given to stem
+# group: [fts]
+
+require fts
+
+query IIIII
+SELECT stem(NULL, 'english'), stem('running', NULL), stem(NULL, NULL), stem(NULL, 'klingon'), stem('', 'english')
+----
+NULL	NULL	NULL	NULL	(empty)
+
+# 'none' keeps the word, whatever it is.
+query II
+SELECT stem('Running İ ', 'none') = 'Running İ ', stem('', 'none')
+----
+true	(empty)
+
+# Names are case-sensitive, and unknown names are errors.
+foreach name English ENGLISH None klingon german2 english_UTF_8
+
+statement error
+SELECT stem('running', '{name}')
+----
+Invalid Input Error: Unrecognized stemmer '
+
+endloop
+
+statement error
+SELECT stem('running', '')
+----
+Invalid Input Error: Unrecognized stemmer ''. Supported stemmers are: ['arabic',
+
+statement error
+SELECT stem(1, 'english')
+----
+Argument 1 of type INTEGER_LITERAL cannot be implicitly cast to VARCHAR
+
+# The word is stemmed as it is: upper case and spaces are not understood.
+query IIII
+SELECT stem('RUNNING', 'english'), stem('running fast', 'english'), stem('it''s', 'english'), stem('🦆s', 'english')
+----
+RUNNING	running fast	it	🦆s
+
+# Long words and words with a NUL
+query II
+SELECT stem(repeat('é', 5000) || 'ingly', 'english') = repeat('é', 5000) || 'ing', hex(stem('a' || chr(0) || 'runs', 'english'))
+----
+true	610072756E
+
+# An unknown name in one row does not affect the others.
+query III
+SELECT i, name, TRY(stem('generously', name))
+FROM (VALUES (1, 'english'), (2, 'klingon'), (3, 'english'), (4, 'porter'), (5, NULL), (6, 'porter')) v(i, name)
+ORDER BY i
+----
+1	english	generous
+2	klingon	NULL
+3	english	generous
+4	porter	gener
+5	NULL	NULL
+6	porter	gener

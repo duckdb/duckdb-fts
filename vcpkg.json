@@ -1,8 +1,0 @@
-{
-  "dependencies": [
-  ],
-  "vcpkg-configuration": {
-    "overlay-ports": [
-    ]
-  }
-}

@@ -1,0 +1,38 @@
+# name: test/sql/fts/test_temporary_table.test
+# description: The index of a temporary table lives in the default database
+# group: [fts]
+
+require fts
+
+require skip_reload
+
+require no_alternative_verify
+
+statement ok
+CREATE TEMP TABLE temp_docs AS SELECT 1 AS id, 'fleeting' AS body
+
+statement ok
+CREATE TEMP TABLE temp_stopwords AS SELECT 'noise' AS sw
+
+statement ok
+PRAGMA create_fts_index('temp_docs', 'id', 'body', stemmer='none', stopwords='temp_stopwords')
+
+query I
+SELECT database_name = current_database() FROM duckdb_schemas() WHERE schema_name = 'fts_main_temp_docs'
+----
+true
+
+query II
+SELECT fts_main_temp_docs.match_bm25(id, 'fleeting') IS NOT NULL, fts_main_temp_docs.match_bm25(id, 'noise') IS NULL
+FROM temp_docs
+----
+true	true
+
+statement ok
+PRAGMA drop_fts_index('temp_docs')
+
+# The temporary database cannot hold the schema of the index.
+statement error
+PRAGMA create_fts_index('temp.main.temp_docs', 'id', 'body')
+----
+Cannot create non-temporary entry "fts_main_temp_docs" in temporary catalog

@@ -1,0 +1,93 @@
+# name: test/sql/fts/test_indexed_columns.test
+# description: Expansion of '*', columns of other types, and columns given twice
+# group: [fts]
+
+require fts
+
+require no_alternative_verify
+
+statement ok
+CREATE TYPE mood AS ENUM ('happy')
+
+statement ok
+CREATE TABLE docs(
+    id INTEGER, title VARCHAR, n INTEGER, words VARCHAR[], code CHAR(3), mood mood, body TEXT,
+    collated VARCHAR COLLATE NOCASE, bytes BLOB, day DATE
+)
+
+statement ok
+INSERT INTO docs VALUES (1, 'alpha', 7, ['listed'], 'abc', 'happy', 'beta', 'Gamma', 'blob', '2024-02-29')
+
+# '*' takes the VARCHAR columns without a collation, in the order of the table.
+statement ok
+PRAGMA create_fts_index('docs', 'id', '*', stemmer='none', stopwords='none')
+
+query II
+SELECT fieldid, field FROM fts_main_docs.fields ORDER BY fieldid
+----
+0	title
+1	code
+2	body
+
+query I rowsort
+SELECT term FROM fts_main_docs.dict
+----
+abc
+alpha
+beta
+
+# It replaces the columns before it and ends the list.
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'n', '*', 'missing', stemmer='none', stopwords='none', overwrite=true)
+
+query I
+SELECT list(field ORDER BY fieldid) FROM fts_main_docs.fields
+----
+[title, code, body]
+
+# A VARCHAR document id is indexed as well.
+statement ok
+CREATE TABLE text_id AS SELECT 'key' AS id, 'value' AS body
+
+statement ok
+PRAGMA create_fts_index('text_id', 'id', '*', stemmer='none', stopwords='none')
+
+query I
+SELECT list(field ORDER BY fieldid) FROM fts_main_text_id.fields
+----
+[id, body]
+
+# Columns of other types are indexed as text when they are named.
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'n', 'words', 'mood', 'collated', 'bytes', 'day', stemmer='none', stopwords='none', ignore='[^a-z0-9]+', overwrite=true)
+
+query II
+SELECT field, list(term ORDER BY term)
+FROM fts_main_docs.terms
+JOIN fts_main_docs.dict USING (termid)
+JOIN fts_main_docs.fields USING (fieldid)
+GROUP BY field
+ORDER BY field
+----
+bytes	[blob]
+collated	[gamma]
+day	[02, 2024, 29]
+mood	[happy]
+n	[7]
+words	[listed]
+
+query II
+SELECT fts_main_docs.match_bm25(id, '7', fields := 'n') IS NOT NULL,
+       fts_main_docs.match_bm25(id, '7', fields := 'day') IS NOT NULL
+FROM docs
+----
+true	false
+
+# A column given twice is two fields.
+statement ok
+PRAGMA create_fts_index('text_id', 'id', 'body', 'body', stemmer='none', stopwords='none', overwrite=true)
+
+query II
+SELECT len, field_lens FROM fts_main_text_id.docs
+----
+2	[1, 1]

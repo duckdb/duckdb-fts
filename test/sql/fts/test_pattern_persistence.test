@@ -17,6 +17,13 @@ statement ok
 INSTALL fts FROM '{BUILD_DIRECTORY}/repository'
 
 statement ok
+INSTALL json FROM '{BUILD_DIRECTORY}/repository'
+
+# The structured query macros are only created when json is loaded.
+statement ok
+LOAD json
+
+statement ok
 CREATE TABLE documents(id VARCHAR NOT NULL, body VARCHAR)
 
 statement ok

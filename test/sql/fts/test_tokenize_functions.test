@@ -1,0 +1,113 @@
+# name: test/sql/fts/test_tokenize_functions.test
+# description: Arguments of the tokenize functions: NULLs, constants, columns and long texts
+# group: [fts]
+
+require fts
+
+foreach function fts_tokenize fts_tokenize_spans
+
+query IIIII
+SELECT {function}(NULL, 'regex', ',', true, true), {function}('a', NULL, ',', true, true),
+       {function}('a', 'regex', NULL, true, true), {function}('a', 'regex', ',', NULL, true),
+       {function}('a', 'regex', ',', true, NULL)
+----
+NULL	NULL	NULL	NULL	NULL
+
+# An argument that is not used must not be NULL either.
+query I
+SELECT {function}('a', 'opensearch_standard', NULL, true, true)
+----
+NULL
+
+statement error
+SELECT {function}('a', 'regex', ',', true)
+----
+Required parameter "lower" is missing
+
+endloop
+
+query IIII
+SELECT fts_tokenize_opensearch_standard(NULL), fts_tokenize_opensearch_standard(''), fts_tokenize('', 'regex', ',', true, true),
+       fts_tokenize_spans('', 'regex', ',', true, true)
+----
+NULL	[]	['']	[{'raw_term': '', 'start_offset': 0, 'end_offset': 0}]
+
+# Every other name is the regex tokenizer.
+query II
+SELECT fts_tokenize('a.b c', 'Opensearch_Standard', 'b', true, true), fts_tokenize('a.b c', '', 'b', true, true)
+----
+[a., '', c]	[a., '', c]
+
+query III
+SELECT fts_tokenize('ÀB', 'regex', ',', false, false), fts_tokenize('ÀB', 'regex', ',', true, false),
+       fts_tokenize('ÀB', 'regex', ',', false, true)
+----
+[ÀB]	[AB]	[àb]
+
+# More rows than fit in a vector, with every argument different per row, NULLs in between and rows without tokens
+statement ok
+CREATE TABLE calls AS
+SELECT i,
+       CASE i % 7 WHEN 0 THEN NULL WHEN 1 THEN '' ELSE 'É' || i || ',b;C' END AS text,
+       CASE i % 2 WHEN 0 THEN 'regex' ELSE 'opensearch_standard' END AS tokenizer,
+       CASE i % 3 WHEN 0 THEN ',' WHEN 1 THEN ';' ELSE '[,;]' END AS separator,
+       i % 5 < 2 AS strip,
+       i % 11 < 5 AS fold
+FROM range(5000) r(i)
+
+statement ok
+CREATE VIEW expected AS
+SELECT i,
+       CASE WHEN text IS NULL THEN NULL
+            WHEN tokenizer <> 'regex' THEN CASE WHEN text = '' THEN [] ELSE [first_token, second_token, third_token] END
+            WHEN text = '' THEN ['']
+            WHEN separator = ',' THEN [first_token, second_token || ';' || third_token]
+            WHEN separator = ';' THEN [first_token || ',' || second_token, third_token]
+            ELSE [first_token, second_token, third_token] END AS tokens
+FROM (
+    SELECT *,
+           CASE WHEN strip AND fold THEN 'e' WHEN strip THEN 'E' WHEN fold THEN 'é' ELSE 'É' END || i AS first_token,
+           'b' AS second_token,
+           CASE WHEN fold THEN 'c' ELSE 'C' END AS third_token
+    FROM calls
+)
+
+query II
+SELECT i, text
+FROM calls
+JOIN expected USING (i)
+WHERE fts_tokenize(text, tokenizer, separator, strip, fold) IS DISTINCT FROM tokens
+   OR list_transform(fts_tokenize_spans(text, tokenizer, separator, strip, fold), lambda t: t.raw_term)
+          IS DISTINCT FROM tokens
+----
+
+# Constants give the same as columns.
+query II
+SELECT i, text
+FROM calls
+WHERE tokenizer = 'regex' AND separator = ',' AND strip AND fold
+  AND fts_tokenize_spans(text, tokenizer, separator, strip, fold)
+      IS DISTINCT FROM fts_tokenize_spans(text, 'regex', ',', true, true)
+----
+
+query I
+SELECT count(*)
+FROM calls
+WHERE fts_tokenize('a,b', 'regex', separator, true, true)
+      IS DISTINCT FROM CASE WHEN separator = ';' THEN ['a,b'] ELSE ['a', 'b'] END
+----
+0
+
+query II
+SELECT count(*), count(DISTINCT tokens)
+FROM (SELECT fts_tokenize('a,b', 'regex', ',', true, true) AS tokens FROM calls)
+----
+5000	1
+
+# Long texts
+query III
+SELECT len(fts_tokenize(repeat('ab,', 100000), 'regex', ',', true, true)),
+       len(fts_tokenize_opensearch_standard(repeat('日', 100000))),
+       fts_tokenize_spans(repeat('É', 100000) || ' x', 'regex', ',', true, true)[2]
+----
+100001	100000	{'raw_term': x, 'start_offset': 200001, 'end_offset': 200002}

@@ -1,0 +1,102 @@
+# name: test/sql/fts/test_tokenize_unicode_offsets.test
+# description: Offsets address the original text when normalization changes its characters
+# group: [fts]
+
+require fts
+
+statement ok
+CREATE TABLE texts(id INTEGER, s VARCHAR)
+
+# Hangul jamo that compose to one syllable or are added to one, the dotted capital I, marks in and before a token,
+# precomposed and compatibility letters, emoji with joiners, letters outside the basic plane, a NUL
+statement ok
+INSERT INTO texts VALUES
+    (1, chr(4370) || chr(4449) || chr(4523) || ' x'),
+    (2, chr(44032) || chr(4520) || 'x ' || chr(4352) || chr(4449)),
+    (3, 'İİstanbul,Iİ'),
+    (4, 'e' || chr(769) || chr(808) || 'x ye' || chr(776)),
+    (5, chr(8491) || 'b Å ẞß ﬁ Ǆ'),
+    (6, 'a👩' || chr(8205) || '💻b 🙂 👍🏽'),
+    (7, chr(66560) || 'x ' || chr(119808)),
+    (8, 'a' || chr(0) || 'b c'),
+    (9, 'ΑΣ, Σ ờ ' || chr(7929)),
+    (10, '日本のタワー한국')
+
+query IIII
+SELECT id, spans[1].raw_term, spans[1].start_offset, spans[1].end_offset
+FROM (SELECT id, fts_tokenize_spans(s, 'regex', ',', true, true) AS spans FROM texts WHERE id <> 8)
+ORDER BY id
+----
+1	한	0	9
+2	각x	0	7
+3	iistanbul	0	11
+4	ex	0	6
+5	ab	0	4
+6	a👩‍💻b	0	13
+7	𐐨x	0	5
+9	ασ	0	4
+10	日本のタワー한국	0	24
+
+# The bytes of a token, normalized on their own, are the token. Offsets are ordered.
+foreach tokenizer regex opensearch_standard
+
+foreach strip true false
+
+foreach fold true false
+
+query IIII
+WITH spans AS (
+    SELECT id, s, unnest(fts_tokenize_spans(s, '{tokenizer}', ',', {strip}, {fold})) AS t FROM texts
+), slices AS (
+    SELECT id, t, decode(encode(s)[t.start_offset + 1 : t.end_offset]) AS slice FROM spans
+), normalized AS (
+    SELECT id, t, slice, CASE WHEN {strip} THEN strip_accents(slice) ELSE slice END AS stripped FROM slices
+)
+SELECT id, t.raw_term, slice, t.start_offset
+FROM normalized
+WHERE t.raw_term <> CASE WHEN {fold} THEN lower(stripped) ELSE stripped END
+----
+
+query I
+WITH spans AS (SELECT id, s, fts_tokenize_spans(s, '{tokenizer}', ',', {strip}, {fold}) AS t FROM texts)
+SELECT count(*)
+FROM spans, range(1, len(t) + 1) r(i)
+WHERE t[i].start_offset > t[i].end_offset
+   OR t[i].end_offset > strlen(s)
+   OR (i > 1 AND t[i - 1].end_offset > t[i].start_offset)
+----
+0
+
+endloop
+
+endloop
+
+endloop
+
+# With only ASCII, offsets are also positions of characters.
+query I
+SELECT list_transform(fts_tokenize_spans(s, 'regex', '[^a-z]+', true, true), lambda t: s[t.start_offset + 1 : t.end_offset])
+FROM (VALUES ('One, TWO; three')) v(s)
+----
+[One, TWO, three]
+
+# A mark without a letter leaves an empty token after it.
+query I
+SELECT fts_tokenize_spans(chr(769), 'regex', ',', true, true)
+----
+[{'raw_term': '', 'start_offset': 2, 'end_offset': 2}]
+
+# A token keeps its NUL.
+query II
+SELECT hex(spans[1].raw_term), spans[2].start_offset
+FROM (SELECT fts_tokenize_spans(s, 'regex', ',', true, true) AS spans FROM texts WHERE id = 8)
+----
+610062	4
+
+# Emoji are tokens of their own without what joins them.
+query I
+SELECT list_transform(fts_tokenize_spans(s, 'opensearch_standard', '', false, true), lambda t: [t.start_offset, t.end_offset])
+FROM texts
+WHERE id = 6
+----
+[[0, 1], [1, 5], [8, 12], [12, 13], [14, 18], [19, 23], [23, 27]]

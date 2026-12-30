@@ -1,0 +1,137 @@
+# name: test/sql/fts/test_ignore_pattern_errors.test
+# description: Errors of invalid ignore patterns, and when a pattern is not looked at
+# group: [fts]
+
+require fts
+
+require no_alternative_verify
+
+statement ok
+CREATE MACRO tokens(pattern) AS fts_tokenize('a b', 'regex', pattern, true, true)
+
+# The pattern is part of a larger one, which the errors quote.
+statement error
+SELECT tokens('(')
+----
+Invalid Input Error: missing ): (()|\s+
+
+statement error
+SELECT tokens('a)')
+----
+Invalid Input Error: unexpected ): (a))|\s+
+
+statement error
+SELECT tokens('[a')
+----
+Invalid Input Error: missing ]: [a)|\s+
+
+statement error
+SELECT tokens('a\')
+----
+Invalid Input Error: missing ): (a\)|\s+
+
+statement error
+SELECT tokens('*')
+----
+Invalid Input Error: no argument for repetition operator: *
+
+statement error
+SELECT tokens('a**')
+----
+Invalid Input Error: bad repetition operator: **
+
+statement error
+SELECT tokens('a{2,1}')
+----
+Invalid Input Error: invalid repetition size: {2,1}
+
+statement error
+SELECT tokens('a{1001}')
+----
+Invalid Input Error: invalid repetition size: {1001}
+
+statement error
+SELECT tokens('((a{100}){10}){10}')
+----
+Invalid Input Error: invalid repetition size: {10}
+
+statement error
+SELECT tokens('[z-a]')
+----
+Invalid Input Error: invalid character class range: z-a
+
+statement error
+SELECT tokens('[[:foo:]]')
+----
+Invalid Input Error: invalid character class range: [:foo:]
+
+statement error
+SELECT tokens('\p{Nope}')
+----
+Invalid Input Error: invalid character class range: \p{Nope}
+
+statement error
+SELECT tokens('\q')
+----
+Invalid Input Error: invalid escape sequence: \q
+
+# Backreferences and lookaround are not supported.
+statement error
+SELECT tokens('(a)\1')
+----
+Invalid Input Error: invalid escape sequence: \1
+
+statement error
+SELECT tokens('(?=a)')
+----
+Invalid Input Error: invalid perl operator: (?=
+
+statement error
+SELECT tokens('(?<!a)')
+----
+Invalid Input Error: invalid perl operator: (?<
+
+statement error
+SELECT tokens('(?P<n)')
+----
+Invalid Input Error: invalid named capture group: (?P<n))|\s+
+
+# The same errors come from the function with offsets.
+statement error
+SELECT fts_tokenize_spans('a b', 'regex', '[a', true, true)
+----
+Invalid Input Error: missing ]: [a)|\s+
+
+# The pattern is not compiled for a NULL text or the other tokenizer.
+query II
+SELECT fts_tokenize(NULL, 'regex', '(', true, true), fts_tokenize('a b', 'opensearch_standard', '(', true, true)
+----
+NULL	[a, b]
+
+# An index on an empty table is created, but cannot be searched.
+statement ok
+CREATE TABLE docs(id INTEGER, body VARCHAR)
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', ignore='(')
+
+statement error
+SELECT fts_main_docs.match_bm25(1, 'a')
+----
+Invalid Input Error: missing ): (()|\s+
+
+statement ok
+INSERT INTO docs VALUES (1, 'a')
+
+statement error
+PRAGMA create_fts_index('docs', 'id', 'body', ignore='(', overwrite=true)
+----
+Invalid Input Error: missing ): (()|\s+
+
+statement ok
+PRAGMA create_fts_index('docs', 'id', 'body', ignore='(', tokenizer='opensearch_standard', stopwords='none', overwrite=true)
+
+query I
+SELECT term FROM fts_main_docs.dict
+----
+a
